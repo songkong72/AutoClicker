@@ -71,11 +71,42 @@ class AutoClickService : AccessibilityService() {
 
         const val ACTION_STOP_CLICK = "com.sejun.autoclicker.ACTION_STOP_CLICK"
         const val ACTION_CLOSE_ALL = "com.sejun.autoclicker.ACTION_CLOSE_ALL"
+        const val ACTION_OPEN_SETTINGS = "com.sejun.autoclicker.ACTION_OPEN_SETTINGS"
 
         var instance: AutoClickService? = null
             private set
 
+        @Volatile
+        var pendingShowOverlays: Boolean = false
+
         fun isServiceRunning(): Boolean = instance != null
+
+        /** 접근성 서비스 스위치가 시스템 설정에서 켜져 있는지 확인한다(업데이트 직후 재연결 중이어도 true). */
+        fun hasAccessibilityPermission(context: Context): Boolean {
+            if (isServiceRunning()) return true
+            val pkg = context.packageName
+            try {
+                val enabledServices = android.provider.Settings.Secure.getString(
+                    context.contentResolver,
+                    android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ) ?: ""
+                val expectedService = "$pkg/${AutoClickService::class.java.name}"
+                val expectedShort = "$pkg/.AutoClickService"
+                for (service in enabledServices.split(":")) {
+                    if (service.equals(expectedService, ignoreCase = true) ||
+                        service.equals(expectedShort, ignoreCase = true) ||
+                        (service.contains(pkg) && service.contains("AutoClickService"))
+                    ) {
+                        return true
+                    }
+                }
+            } catch (_: Exception) { }
+            val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+            for (service in manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                if (service.id.contains(pkg)) return true
+            }
+            return false
+        }
     }
 
     private var clickJob: Job? = null
@@ -357,6 +388,9 @@ class AutoClickService : AccessibilityService() {
                     hideOverlays()
                     showToast(T.a.fullyOff)
                 }
+                ACTION_OPEN_SETTINGS -> {
+                    openSettingsFromOutside()
+                }
                 Intent.ACTION_SCREEN_OFF -> {
                     stopAutoClick()
                 }
@@ -388,6 +422,7 @@ class AutoClickService : AccessibilityService() {
         val filter = IntentFilter().apply {
             addAction(ACTION_STOP_CLICK)
             addAction(ACTION_CLOSE_ALL)
+            addAction(ACTION_OPEN_SETTINGS)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -396,7 +431,12 @@ class AutoClickService : AccessibilityService() {
             registerReceiver(actionReceiver, filter)
         }
 
-        showToast(T.a.serviceReady)
+        if (pendingShowOverlays) {
+            pendingShowOverlays = false
+            mainHandler.post { showOverlays() }
+        } else {
+            showToast(T.a.serviceReady)
+        }
     }
 
     /**
@@ -1073,6 +1113,12 @@ class AutoClickService : AccessibilityService() {
         wm.addView(view, params)
     }
 
+    /** 막대가 이미 떠 있을 때 앱 아이콘이나 알림을 누르면 큰 화면 대신 2탭 설정 팝업만 연다. */
+    fun openSettingsFromOutside() {
+        if (!isOverlaysShowing()) showOverlays()
+        if (settingsDialogView == null) showSettingsDialog()
+    }
+
     fun hideSettingsDialog() {
         settingsDialogView?.let {
             if (it.isAttachedToWindow) {
@@ -1655,10 +1701,9 @@ class AutoClickService : AccessibilityService() {
             manager.createNotificationChannel(channel)
         }
 
-        val openIntent = PendingIntent.getActivity(
+        val openIntent = PendingIntent.getBroadcast(
             this, 0,
-            Intent(this, HomeActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(ACTION_OPEN_SETTINGS),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         )
 

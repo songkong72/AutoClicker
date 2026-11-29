@@ -100,6 +100,16 @@ class HomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         T.use(this)
+        if (ProminentDisclosureDialog.isAgreed(this) && hasAccessibilityPermission()) {
+            val service = AutoClickService.instance
+            if (service != null) {
+                if (!service.isOverlaysShowing()) service.showOverlays()
+            } else {
+                AutoClickService.pendingShowOverlays = true
+            }
+            finish()
+            return
+        }
         checkAppVersion()
         hub.verifyServerAdmin()
         updateAuthUI()
@@ -201,14 +211,8 @@ class HomeActivity : AppCompatActivity() {
             updateServiceState()
         }
 
-        // ⚔️ 집결 동시 착탄 및 그룹 작전 설정 버튼
+        // 하단 파란 버튼: 권한 허용 후 막대·과녁·시계만 띄우고 바로 나간다 (집결 패널은 막대의 🚩 버튼으로만 연다)
         binding.btnOpenRallySettings.setOnClickListener {
-            if (!PreferencesHelper.hasAccess(this)) {
-                Toast.makeText(this, T.a.needAuthToast, Toast.LENGTH_SHORT).show()
-                hub.showVerificationDialog()
-                return@setOnClickListener
-            }
-
             if (!hasAccessibilityPermission()) {
                 Toast.makeText(this, T.a.needSwitch, Toast.LENGTH_LONG).show()
                 openAccessibilitySettings()
@@ -221,19 +225,12 @@ class HomeActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            if (hub.group() == null) { hub.showGroupSheet(); return@setOnClickListener }
-            if ((hub.roomPrefs().getString("cloud_room_number", "") ?: "").isEmpty()) {
-                Toast.makeText(this, T.a.joinRoomFirst, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
             bindServiceCallbacks()
 
             if (!service.isOverlaysShowing()) {
                 service.showOverlays()
             }
-            service.toggleRallyPanel()
-            Toast.makeText(this, T.a.panelShown, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, T.a.floaterShown, Toast.LENGTH_SHORT).show()
             moveTaskToBack(true)
         }
 
@@ -472,38 +469,8 @@ class HomeActivity : AppCompatActivity() {
         binding.btnShareRoom.setOnClickListener { hub.shareCurrentRoom() }
     }
 
-    private fun hasAccessibilityPermission(): Boolean {
-        if (AutoClickService.isServiceRunning()) return true
-
-        try {
-            val enabledServices = Settings.Secure.getString(
-                contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ) ?: ""
-            val expectedService = "${packageName}/${AutoClickService::class.java.name}"
-            val expectedShort = "${packageName}/.AutoClickService"
-            val colonSplitter = enabledServices.split(":")
-            for (service in colonSplitter) {
-                if (service.equals(expectedService, ignoreCase = true) ||
-                    service.equals(expectedShort, ignoreCase = true) ||
-                    (service.contains(packageName) && service.contains("AutoClickService"))
-                ) {
-                    return true
-                }
-            }
-        } catch (e: Exception) {
-            // fallback
-        }
-
-        val manager = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val enabledList = manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        for (service in enabledList) {
-            if (service.id.contains(packageName)) {
-                return true
-            }
-        }
-        return false
-    }
+    private fun hasAccessibilityPermission(): Boolean =
+        AutoClickService.hasAccessibilityPermission(this)
 
     // --- 초대코드 및 지휘관 모드 관련 기능 ---
 
