@@ -94,6 +94,8 @@ internal class SequenceClickController(
     // ---------- 모드 목록, 고치기 메뉴, 삭제 확인 (한 번에 하나만 뜬다) ----------
 
     private var popup: View? = null
+    /** 바깥 터치(막대의 모드 버튼 다시 누르기 포함)로 목록이 닫힌 시각. 같은 터치가 곧바로 목록을 다시 열지 않게 막는다. */
+    private var popupClosedByOutsideAt = 0L
 
     private fun hidePopup() { remove(popup); popup = null }
 
@@ -102,6 +104,7 @@ internal class SequenceClickController(
         hidePopup()
         val manager = wm ?: return
         content.orientation = LinearLayout.VERTICAL
+        val createdAt = android.os.SystemClock.uptimeMillis()
         val root = RallyDragLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             background = round(PANEL, 16, LINE)
@@ -109,7 +112,17 @@ internal class SequenceClickController(
             addView(View(service).apply { background = round("#475569", 2) },
                 LinearLayout.LayoutParams(px(40), px(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(4) })
             addView(content, LinearLayout.LayoutParams(MATCH, WRAP))
-            setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_OUTSIDE) { hidePopup(); true } else false }
+            setOnTouchListener { _, e ->
+                if (e.action == MotionEvent.ACTION_OUTSIDE) {
+                    if (android.os.SystemClock.uptimeMillis() - createdAt > 200L) {
+                        popupClosedByOutsideAt = android.os.SystemClock.uptimeMillis()
+                        hidePopup()
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
         }
         val params = overlayParams(
             px(280), WindowManager.LayoutParams.WRAP_CONTENT,
@@ -173,7 +186,15 @@ internal class SequenceClickController(
     }
 
     /** 막대의 모드 버튼을 눌렀을 때: 목록이 떠 있으면 닫고, 아니면 연다. */
-    fun toggleMenu() { if (popup != null) hidePopup() else showMenu() }
+    fun toggleMenu() {
+        if (popup != null) {
+            hidePopup()
+        } else if (android.os.SystemClock.uptimeMillis() - popupClosedByOutsideAt < 600L) {
+            popupClosedByOutsideAt = 0L
+        } else {
+            showMenu()
+        }
+    }
 
     fun showMenu() {
         ensureLoaded()
@@ -206,7 +227,7 @@ internal class SequenceClickController(
             box.addView(caption(T.x.seqLimit(ClickSequences.MAX_SETS)))
         }
         box.addDivider()
-        box.addView(row("#475569", T.x.off, null, on = false, titleColor = SUB) { hidePopup(); turnOff() })
+        box.addView(row("#475569", T.s.close, null, on = false, titleColor = SUB) { hidePopup(); turnOff() })
         showPopup(box)
     }
 
