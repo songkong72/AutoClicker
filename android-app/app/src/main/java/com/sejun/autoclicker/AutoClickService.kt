@@ -462,6 +462,7 @@ class AutoClickService : AccessibilityService() {
         try {
             createTargetView(wm)
             createControlView(wm)
+            showClock()
         } catch (e: Exception) {
             // 메뉴 생성이 실패하면 먼저 붙은 조준점만 남지 않게 모두 걷어 낸다.
             Log.e(TAG, "Overlay creation failed", e)
@@ -709,7 +710,7 @@ class AutoClickService : AccessibilityService() {
         }
 
         // 5. 초 단위 시계 켜기/끄기 (투명도는 ⚙ 설정 창에서 바꾼다)
-        btnClock?.setColorFilter(Color.parseColor(if (clockView != null) "#38BDF8" else "#CBD5E1"))
+        refreshClockIcon()
         btnClock?.setOnClickListener {
             vibrate(20)
             toggleClock()
@@ -1588,10 +1589,16 @@ class AutoClickService : AccessibilityService() {
         }
     }
 
+    private fun refreshClockIcon() {
+        val btn = controlView?.findViewById<ImageButton>(R.id.btnClock) ?: return
+        val color = Color.parseColor(if (clockView != null) "#38BDF8" else "#CBD5E1")
+        btn.imageTintList = ColorStateList.valueOf(color)
+        btn.setColorFilter(color)
+        btn.invalidate()
+    }
+
     private fun toggleClock() {
         if (clockView != null) hideClock() else showClock()
-        controlView?.findViewById<ImageButton>(R.id.btnClock)
-            ?.setColorFilter(Color.parseColor(if (clockView != null) "#38BDF8" else "#CBD5E1"))
     }
 
     /** 시계 창: 끌어서 옮기고, 눌러서 내 폰 시각 ↔ UTC(게임 화면의 시각)를 바꾼다. */
@@ -1650,6 +1657,7 @@ class AutoClickService : AccessibilityService() {
         try {
             wm.addView(v, lp); clockView = v
             mainHandler.removeCallbacks(clockTick); clockTick.run()
+            refreshClockIcon()
         } catch (e: Exception) { Log.w(TAG, "시계 추가 실패", e) }
     }
 
@@ -1657,6 +1665,7 @@ class AutoClickService : AccessibilityService() {
         mainHandler.removeCallbacks(clockTick)
         clockView?.let { try { windowManager?.removeView(it) } catch (_: Exception) { } }
         clockView = null
+        refreshClockIcon()
     }
 
     /** 곰 사냥 화면 발사 버튼(발사는 이 버튼으로만 한다). 눌러서 발사, 끌어서 이동한다. */
