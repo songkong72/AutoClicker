@@ -5,14 +5,16 @@ import kotlin.math.abs
 
 /**
  * 곰 사냥 반자동 감시 판정기:
- * 사용자가 집결 목록에서 고투력 집결장의 '+'를 누른 뒤,
- * 저장된 출정 버튼(dispatchX, dispatchY) 자리에 출정 창이 나타났는지 픽셀 변화로 판단한다.
+ * 사용자가 '헌터 위치 저장'을 누를 때 기억해 둔 실제 출정 버튼 색([marchSamples])과
+ * 현재 화면의 출정 버튼 자리가 일치하고, 대기 배경([baseSamples])과도 다를 때만 발사한다.
+ * (집결 목록이 스크롤되거나 밀리는 단순 색 변화에는 오발사하지 않는다.)
  */
 object HunterAutoWatcher {
     enum class State { IDLE, ARMING, WATCHING, COOLDOWN }
 
-    private val OFFSETS = listOf(0 to 0, -14 to 0, 14 to 0, 0 to -10, 0 to 10)
-    const val DIFF_THRESHOLD = 42.0
+    private val OFFSETS = listOf(0 to 0, -18 to 0, 18 to 0, 0 to -8, 0 to 8)
+    const val DIFF_THRESHOLD = 30.0
+    const val MATCH_THRESHOLD = 42.0
     const val MIN_LUMA = 25.0
     const val COOLDOWN_MIN_MS = 1200L
     const val COOLDOWN_MAX_MS = 2200L
@@ -27,6 +29,13 @@ object HunterAutoWatcher {
             val y = (cy + dy).coerceIn(0, h - 1)
             bitmap.getPixel(x, y)
         }
+    }
+
+    fun encodeSamples(samples: List<Int>): String = samples.joinToString(",")
+
+    fun decodeSamples(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(",").mapNotNull { it.trim().toIntOrNull() }
     }
 
     private fun red(c: Int) = (c ushr 16) and 0xFF
@@ -57,10 +66,19 @@ object HunterAutoWatcher {
         return sum / samples.size
     }
 
-    /** 대기 중 기준 화면([baseSamples])과 달라지고 버튼 색이 충분히 밝으면 출정 창이 뜬 것으로 본다. */
-    fun isPopupOpened(baseSamples: List<Int>, currentSamples: List<Int>): Boolean {
-        if (baseSamples.isEmpty() || baseSamples.size != currentSamples.size) return false
-        return averageLuma(currentSamples) >= MIN_LUMA &&
+    /**
+     * 대기 중 기준 화면([baseSamples])과 달라졌을 뿐만 아니라,
+     * 저장해 둔 실제 출정 버튼 색([marchSamples])과 일치할 때만 출정 창이 뜬 것으로 본다.
+     */
+    fun isPopupOpened(
+        baseSamples: List<Int>,
+        currentSamples: List<Int>,
+        marchSamples: List<Int>,
+    ): Boolean {
+        if (baseSamples.isEmpty() || marchSamples.isEmpty()) return false
+        if (baseSamples.size != currentSamples.size || marchSamples.size != currentSamples.size) return false
+        if (averageLuma(currentSamples) < MIN_LUMA) return false
+        return colorDistance(marchSamples, currentSamples) <= MATCH_THRESHOLD &&
             colorDistance(baseSamples, currentSamples) >= DIFF_THRESHOLD
     }
 
@@ -72,6 +90,6 @@ object HunterAutoWatcher {
     ): Boolean {
         if (elapsedMs < COOLDOWN_MIN_MS) return false
         if (elapsedMs >= COOLDOWN_MAX_MS) return true
-        return colorDistance(baseSamples, currentSamples) < DIFF_THRESHOLD * 0.6
+        return colorDistance(baseSamples, currentSamples) < DIFF_THRESHOLD * 0.7
     }
 }

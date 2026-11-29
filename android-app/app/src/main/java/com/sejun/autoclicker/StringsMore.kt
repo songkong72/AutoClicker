@@ -214,6 +214,7 @@ internal interface MoreStr {
     val hunterWatchStandby: String
     val hunterWatchActive: String
     val hunterWatchNeedR: String
+    val hunterWatchNeedColor: String
     val troopCount: String
     val troopFewer: String
     val troopMore: String
@@ -445,6 +446,7 @@ internal object MoreKo : MoreStr {
     override val hunterWatchStandby = "🐻\n대기"
     override val hunterWatchActive = "🟢\n감시중"
     override val hunterWatchNeedR = "창 자동 감지는 안드로이드 11 이상에서만 쓸 수 있어요."
+    override val hunterWatchNeedColor = "출정 창을 띄운 상태에서 [헌터 위치 저장]을 한 번 다시 눌러 출정 버튼 색을 기억시켜 주세요."
     override val troopCount = "부대 수"
     override val troopFewer = "부대 줄이기"
     override val troopMore = "부대 늘리기"
@@ -676,6 +678,7 @@ internal object MoreEn : MoreStr {
     override val hunterWatchStandby = "🐻\nReady"
     override val hunterWatchActive = "🟢\nWatch"
     override val hunterWatchNeedR = "Auto popup detection requires Android 11 or later."
+    override val hunterWatchNeedColor = "Open the march screen and tap [Save Hunter positions] once so the button color is saved."
     override val troopCount = "Squads"
     override val troopFewer = "Fewer squads"
     override val troopMore = "More squads"
@@ -907,6 +910,7 @@ internal object MoreZh : MoreStr {
     override val hunterWatchStandby = "🐻\n待命"
     override val hunterWatchActive = "🟢\n监控中"
     override val hunterWatchNeedR = "自动识别弹窗仅支持 Android 11 及以上系统。"
+    override val hunterWatchNeedColor = "请先打开出征弹窗，再点一次[保存猎人位置]以记住出征按钮颜色。"
     override val troopCount = "部队数"
     override val troopFewer = "减少部队"
     override val troopMore = "增加部队"
@@ -1137,6 +1141,7 @@ internal object MoreZhTw : MoreStr {
     override val hunterWatchStandby = "🐻\n待命"
     override val hunterWatchActive = "🟢\n監控中"
     override val hunterWatchNeedR = "自動識別彈窗僅支援 Android 11 及以上系統。"
+    override val hunterWatchNeedColor = "請先開啟出征彈窗，再點一次[儲存獵人位置]以記住出征按鈕顏色。"
     override val hunterSetupHelp = "準星 → 放在出徵按鈕上\n圓圈 1、2、3… → 按編號順序放在要用的部隊旗幟上，然後儲存\n(每點一次，從第1支開始依次出征)"
     override val troopCount = "部隊數"
     override val troopFewer = "減少部隊"

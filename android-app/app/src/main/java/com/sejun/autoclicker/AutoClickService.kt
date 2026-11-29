@@ -285,8 +285,14 @@ class AutoClickService : AccessibilityService() {
             controlView?.findViewById(R.id.btnRally),
             active = rallyPanelHost?.isShowing == true,
             activeBg = "#2563EB",
-            idleColor = "#38BDF8"
+            idleColor = "#CBD5E1"
         )
+    }
+
+    private fun refreshTargetIcon() {
+        val btn = controlView?.findViewById<ImageButton>(R.id.btnToggleTarget) ?: return
+        btn.setImageResource(if (isTargetVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility)
+        setButtonInverted(btn, active = !isTargetVisible, activeBg = "#2563EB", idleColor = "#CBD5E1")
     }
 
     private fun refreshSettingsIcon() {
@@ -617,9 +623,7 @@ class AutoClickService : AccessibilityService() {
         target.visibility = View.VISIBLE
         try {
             wm.updateViewLayout(target, tParams)
-            val btnToggle = controlView?.findViewById<ImageButton>(R.id.btnToggleTarget)
-            btnToggle?.setImageResource(R.drawable.ic_visibility_off)
-            btnToggle?.setColorFilter(Color.parseColor("#94A3B8"))
+            refreshTargetIcon()
             showToast(T.a.targetCentered)
         } catch (e: Exception) {
             Log.e(TAG, "Error recentering target", e)
@@ -767,6 +771,7 @@ class AutoClickService : AccessibilityService() {
         val collapsibleContainer = control.findViewById<View>(R.id.collapsibleContainer)
 
         // 1. 재생 / 정지 버튼 (▶ / ⏸)
+        updateControlState(isClicking)
         btnPlayPause.setOnClickListener {
             vibrate(30)
             hideOpacityPanel()
@@ -774,6 +779,7 @@ class AutoClickService : AccessibilityService() {
         }
 
         // 2. 타겟 조준점 숨기기 / 보이기 토글 버튼 (👁)
+        refreshTargetIcon()
         btnToggleTarget.setOnClickListener {
             vibrate(20)
             hideOpacityPanel()
@@ -932,21 +938,11 @@ class AutoClickService : AccessibilityService() {
      */
     fun toggleTargetVisibility() {
         val target = targetView ?: return
-        val control = controlView ?: return
-        val btnToggle = control.findViewById<ImageButton>(R.id.btnToggleTarget) ?: return
 
         isTargetVisible = !isTargetVisible
         target.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
-
-        if (isTargetVisible) {
-            btnToggle.setImageResource(R.drawable.ic_visibility_off)
-            setButtonInverted(btnToggle, active = false, activeBg = "#2563EB", idleColor = "#94A3B8")
-            showToast(T.a.targetShown)
-        } else {
-            btnToggle.setImageResource(R.drawable.ic_visibility)
-            setButtonInverted(btnToggle, active = true, activeBg = "#2563EB", idleColor = "#94A3B8")
-            showToast(T.a.targetHidden)
-        }
+        refreshTargetIcon()
+        showToast(if (isTargetVisible) T.a.targetShown else T.a.targetHidden)
     }
 
     /**
@@ -967,10 +963,7 @@ class AutoClickService : AccessibilityService() {
                 if (!isTargetVisible) {
                     isTargetVisible = true
                     target.visibility = View.VISIBLE
-                    controlView?.findViewById<ImageButton>(R.id.btnToggleTarget)?.let {
-                        it.setImageResource(R.drawable.ic_visibility_off)
-                        setButtonInverted(it, active = false, activeBg = "#2563EB", idleColor = "#94A3B8")
-                    }
+                    refreshTargetIcon()
                 }
                 (target as? TargetCrosshairView)?.pulse()
             }
@@ -1631,10 +1624,10 @@ class AutoClickService : AccessibilityService() {
 
         if (isClickingState) {
             btnPlay.setImageResource(R.drawable.ic_pause)
-            setButtonInverted(btnPlay, active = true, activeBg = "#EF4444", idleColor = "#22C55E")
+            setButtonInverted(btnPlay, active = true, activeBg = "#10B981", idleColor = "#CBD5E1")
         } else {
             btnPlay.setImageResource(R.drawable.ic_play)
-            setButtonInverted(btnPlay, active = false, activeBg = "#EF4444", idleColor = "#22C55E")
+            setButtonInverted(btnPlay, active = false, activeBg = "#10B981", idleColor = "#CBD5E1")
         }
         updateNotification()
     }
@@ -1893,7 +1886,7 @@ class AutoClickService : AccessibilityService() {
                 }
             }
             HunterAutoWatcher.State.WATCHING -> {
-                if (HunterAutoWatcher.isPopupOpened(hunterBaseSamples, samples)) {
+                if (HunterAutoWatcher.isPopupOpened(hunterBaseSamples, samples, HunterModeManager.marchSamples)) {
                     if (fireHunter(0, skipReadyDelay = true)) {
                         hunterFiredAtMs = now
                         hunterWatchState = HunterAutoWatcher.State.COOLDOWN
@@ -1922,7 +1915,13 @@ class AutoClickService : AccessibilityService() {
                 showToast(T.x.hunterWatchNeedR)
                 return
             }
+            if (HunterModeManager.marchSamples.isEmpty()) {
+                showToast(T.x.hunterWatchNeedColor)
+                return
+            }
             vibrate(25)
+            // 감시 중에는 과녁이 출정 버튼 픽셀을 가리지 않도록 잠시 숨긴다.
+            targetView?.visibility = View.INVISIBLE
             hunterBaseSamples = emptyList()
             hunterWatchState = HunterAutoWatcher.State.ARMING
             updateHunterFireLabel()
@@ -1935,7 +1934,44 @@ class AutoClickService : AccessibilityService() {
         hunterBaseSamples = emptyList()
         hunterWatchPending = false
         mainHandler.removeCallbacks(hunterWatchRunnable)
+        targetView?.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
         updateHunterFireLabel()
+    }
+
+    /** '헌터 위치 저장' 직후 과녁을 잠깐 숨기고 실제 '출정' 버튼 색 샘플을 1장 찍어 저장한다. */
+    private fun captureMarchButtonColor(dx: Int, dy: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val tv = targetView
+        val wasVisible = isTargetVisible
+        if (tv != null && wasVisible) tv.visibility = View.INVISIBLE
+        mainHandler.postDelayed({
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        if (tv != null && wasVisible) tv.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
+                        val buf = screenshot.hardwareBuffer
+                        val bmp = try {
+                            android.graphics.Bitmap.wrapHardwareBuffer(buf, screenshot.colorSpace)
+                                ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                        } catch (_: Exception) { null }
+                        try { buf.close() } catch (_: Exception) { }
+                        if (bmp != null) {
+                            try {
+                                val samples = HunterAutoWatcher.sampleColors(bmp, dx, dy)
+                                if (samples.isNotEmpty()) HunterModeManager.setMarchSamples(this@AutoClickService, samples)
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                    }
+                    override fun onFailure(errorCode: Int) {
+                        if (tv != null && wasVisible) tv.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
+                    }
+                }
+            )
+        }, 80L)
     }
 
     /** 발사 버튼의 글자를 지금 상태에 맞춘다: 반자동이면 대기/감시중, 수동이면 다음에 나갈 부대 번호. */
@@ -2347,6 +2383,7 @@ class AutoClickService : AccessibilityService() {
                         HunterModeManager.saveSettings(ctx)
                         hideBearSetupUi()
                         updateHunterFireLabel() // 부대 수가 바뀌었을 수 있다
+                        captureMarchButtonColor(dispatch.first, dispatch.second)
                     }
                 }, android.widget.LinearLayout.LayoutParams(match, px(48)).apply { topMargin = px(12) })
             }

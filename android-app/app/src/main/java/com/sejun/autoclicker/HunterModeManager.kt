@@ -32,6 +32,10 @@ object HunterModeManager {
     var autoWatchEnabled = false
         private set
 
+    /** 저장할 때 찍어 둔 실제 '출정' 버튼의 색상 샘플(오발사 방지용). */
+    var marchSamples: List<Int> = emptyList()
+        private set
+
     /** 다음 발사에 쓸 부대 번호(0부터). 저장 값이 아니라 이번 실행 중에만 기억한다. */
     var nextTroop = 0
         private set
@@ -57,6 +61,14 @@ object HunterModeManager {
             HunterTiming.clampReady(p.getLong("readyMs", HunterTiming.DEFAULT_READY_MS)),
             HunterTiming.clampGap(p.getLong("gapMs", HunterTiming.DEFAULT_GAP_MS)))
         autoWatchEnabled = p.getBoolean("autoWatch", false)
+        marchSamples = HunterAutoWatcher.decodeSamples(p.getString("marchSamples", null))
+    }
+
+    /** 실제 '출정' 버튼 색 샘플을 저장한다. */
+    fun setMarchSamples(service: AutoClickService, samples: List<Int>) {
+        marchSamples = samples
+        service.getSharedPreferences("HunterPrefs", Context.MODE_PRIVATE).edit()
+            .putString("marchSamples", HunterAutoWatcher.encodeSamples(samples)).apply()
     }
 
     /** 반자동(창 뜨면 자동 출정) 설정을 저장한다. */
