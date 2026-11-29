@@ -477,4 +477,17 @@
         android:textSize="15sp"
         android:textStyle="bold" />
 
+    <!-- 6. 앱 화면 열기 버튼: 게임 안에서 방 바꾸기·관리 화면으로 바로 들어가는 출입구 -->
+    <TextView
+        android:id="@+id/btnDialogOpenApp"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_chip_normal"
+        android:gravity="center"
+        android:text="@string/fs_open_app"
+        android:textColor="#CBD5E1"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
 </com.sejun.autoclicker.RallyDragLayout>

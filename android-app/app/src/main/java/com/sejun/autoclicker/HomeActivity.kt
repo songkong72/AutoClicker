@@ -22,7 +22,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.sejun.autoclicker.databinding.ActivityMainBinding
 
-class MainActivity : AppCompatActivity() {
+class HomeActivity : AppCompatActivity() {
     private fun checkAppVersion() {
         Thread {
             try {
@@ -972,14 +972,14 @@ class MainActivity : AppCompatActivity() {
         val owner = roomPrefs().getBoolean("is_owner_cached", false)
         val items = buildList {
             add(MenuSheet.Item(T.a.menuIssueCode) { showAdminPanelDialog() })
-            if (owner) add(MenuSheet.Item(T.a.menuAdmin, T.a.devOnly) { AdminRosterUi(this@MainActivity, adminServer()).showManage() })
-            if (owner) add(MenuSheet.Item(T.a.menuMyId) { AdminRosterUi(this@MainActivity, adminServer()).showMyId() })
+            if (owner) add(MenuSheet.Item(T.a.menuAdmin, T.a.devOnly) { AdminRosterUi(this@HomeActivity, adminServer()).showManage() })
+            if (owner) add(MenuSheet.Item(T.a.menuMyId) { AdminRosterUi(this@HomeActivity, adminServer()).showMyId() })
             // 연맹 대표는 자기 소속의 지휘관을 정하고 뺀다(개발자는 T.a.menuAdmin에서 모든 소속을 다룬다)
             if (!owner && roomPrefs().getBoolean("is_rep_cached", false)) {
-                add(MenuSheet.Item(T.a.menuAlliance, T.a.repOnly) { AdminRosterUi(this@MainActivity, adminServer()).showMyAlliance() })
+                add(MenuSheet.Item(T.a.menuAlliance, T.a.repOnly) { AdminRosterUi(this@HomeActivity, adminServer()).showMyAlliance() })
             }
-            if (!PreferencesHelper.isRosterAdmin(this@MainActivity)) add(MenuSheet.Item(T.a.menuToLeader) { switchToLeader() }) // 위쪽 전환 버튼이 없을 때만
-            add(MenuSheet.Item(T.a.manual) { ManualActivity.open(this@MainActivity) })
+            if (!PreferencesHelper.isRosterAdmin(this@HomeActivity)) add(MenuSheet.Item(T.a.menuToLeader) { switchToLeader() }) // 위쪽 전환 버튼이 없을 때만
+            add(MenuSheet.Item(T.a.manual) { ManualActivity.open(this@HomeActivity) })
             // "일반 화면으로 전환"은 두지 않는다: 위쪽 막대의 "일반 화면" 칸이 같은 일을 한다.
         }
         MenuSheet(this, T.s.commander, items).show()

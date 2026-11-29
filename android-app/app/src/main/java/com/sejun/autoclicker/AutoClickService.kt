@@ -257,6 +257,18 @@ class AutoClickService : AccessibilityService() {
         }
     }
 
+    /** 앱 첫 화면(방 관리·지휘관 메뉴·설명서)을 연다. */
+    fun openHomeScreen() {
+        try {
+            startActivity(
+                Intent(this, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "앱 화면을 열지 못했다", e)
+        }
+    }
+
     fun toggleRallyPanel() {
         val isAdmin = PreferencesHelper.isAdminMode(this)
         if (!PreferencesHelper.hasAccess(this)) {
@@ -269,22 +281,14 @@ class AutoClickService : AccessibilityService() {
         if (room.isEmpty()) {
             // 깃발이 아무 반응 없는 것처럼 보이지 않게: 안내와 함께 앱 첫 화면을 열어 바로 방에 입장하게 한다.
             showToast(T.a.openAppJoin)
-            try {
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            } catch (e: Exception) {
-                Log.w(TAG, "앱 화면을 열지 못했다", e)
-            }
+            openHomeScreen()
             return
         }
         // 방은 소속(서버·연맹) 아래에 있다. 소속을 아직 정하지 않았으면 앱 화면에서 먼저 정하게 한다.
         val group = RallyGroup.load(getSharedPreferences("AutoClickerPrefs", Context.MODE_PRIVATE))
         if (group == null) {
             showToast(T.a.openAppGroup)
-            try {
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            } catch (e: Exception) {
-                Log.w(TAG, "앱 화면을 열지 못했다", e)
-            }
+            openHomeScreen()
             return
         }
         if (rallyPanelHost != null && (rallyPanelRoleAdmin != isAdmin || rallyRoomCode != room)) { // 권한이나 방이 바뀌면 새로 만든다
@@ -639,6 +643,7 @@ class AutoClickService : AccessibilityService() {
         val inflater = LayoutInflater.from(this)
         val control = inflater.inflate(R.layout.layout_floating_control, null)
         this.controlView = control
+        this.isControlCollapsed = false
 
         val btnPlayPause = control.findViewById<ImageButton>(R.id.btnPlayPause)
         val btnToggleTarget = control.findViewById<ImageButton>(R.id.btnToggleTarget)
@@ -1107,6 +1112,7 @@ class AutoClickService : AccessibilityService() {
 
         val btnClose = view.findViewById<ImageButton>(R.id.btnDialogClose)
         val btnSave = view.findViewById<Button>(R.id.btnDialogSave)
+        val btnOpenApp = view.findViewById<TextView>(R.id.btnDialogOpenApp)
         val etInterval = view.findViewById<EditText>(R.id.dialogEtInterval)
 
         val chip100 = view.findViewById<TextView>(R.id.dialogChip100)
@@ -1285,6 +1291,13 @@ class AutoClickService : AccessibilityService() {
             }, (selectedAlpha * 100).toInt()))
             hideSettingsDialog()
             onStatusChanged?.invoke(isClicking) // 앱 첫 화면의 설정 요약 한 줄을 새 값으로
+        }
+
+        btnOpenApp?.setOnClickListener {
+            vibrate(20)
+            applyOverlayAlpha(currentOverlayAlpha)
+            hideSettingsDialog()
+            openHomeScreen()
         }
 
         wm.addView(view, params)
@@ -1469,7 +1482,8 @@ class AutoClickService : AccessibilityService() {
 
         val openIntent = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, HomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         )
 

@@ -67,6 +67,7 @@
     <string name="fs_opacity">Button opacity</string>
     <string name="fs_opacity_tip">You can also adjust it live by swiping up or down on the floating bar.</string>
     <string name="fs_apply">Apply</string>
+    <string name="fs_open_app">Open app screen (rooms · manage)</string>
     <string name="fc_play">Start or stop tapping</string>
     <string name="fc_target">Show or hide target</string>
     <string name="fc_rally">Open rally panel</string>

@@ -32,6 +32,7 @@ internal interface AppStr {
     val panelShown: String
     val floaterHidden: String
     val floaterShown: String
+    val quickLaunched: String
     val clickSettings: String
     val interval: String
     val repeatCond: String
@@ -271,6 +272,7 @@ internal object AppKo : AppStr {
     override val panelShown = "집결 화면을 띄웠어요."
     override val floaterHidden = "오토클리커를 숨겼어요."
     override val floaterShown = "오토클리커를 띄웠어요. 게임으로 이동할게요."
+    override val quickLaunched = "오토클리커를 띄웠어요. 앱 화면은 아이콘을 한 번 더 눌러 열 수 있어요."
     override val clickSettings = "연타 설정"
     override val interval = "클릭 주기"
     override val repeatCond = "반복 조건"
@@ -510,6 +512,7 @@ internal object AppEn : AppStr {
     override val panelShown = "Rally panel opened."
     override val floaterHidden = "AutoClicker hidden."
     override val floaterShown = "AutoClicker is showing. Switching to the game."
+    override val quickLaunched = "AutoClicker is showing. Tap the app icon again to open the app screen."
     override val clickSettings = "Auto-tap settings"
     override val interval = "Tap interval"
     override val repeatCond = "Repeat"
@@ -749,6 +752,7 @@ internal object AppZh : AppStr {
     override val panelShown = "已打开集结面板。"
     override val floaterHidden = "已隐藏 AutoClicker。"
     override val floaterShown = "已显示 AutoClicker，即将切换到游戏。"
+    override val quickLaunched = "已显示 AutoClicker。再点一次应用图标可打开应用界面。"
     override val clickSettings = "连点设置"
     override val interval = "点击间隔"
     override val repeatCond = "重复条件"
@@ -988,6 +992,7 @@ internal object AppZhTw : AppStr {
     override val panelShown = "已開啟集結面板。"
     override val floaterHidden = "已隱藏 AutoClicker。"
     override val floaterShown = "已顯示 AutoClicker，即將切換到遊戲。"
+    override val quickLaunched = "已顯示 AutoClicker。再點一次應用程式圖示可開啟應用程式介面。"
     override val clickSettings = "連點設定"
     override val interval = "點擊間隔"
     override val repeatCond = "重複條件"

@@ -493,9 +493,9 @@ internal class HiddenObjectController(
     // ---------- 설정 창 (Gemini API 키 + 모델 선택) ----------
 
     fun showSettingsPopup() {
-        val intent = Intent(service, MainActivity::class.java).apply {
+        val intent = Intent(service, HomeActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra(MainActivity.EXTRA_OPEN_HIDDEN_OBJ, true)
+            putExtra(HomeActivity.EXTRA_OPEN_HIDDEN_OBJ, true)
         }
         try {
             service.startActivity(intent)

@@ -67,6 +67,7 @@
     <string name="fs_opacity">按鈕透明度</string>
     <string name="fs_opacity_tip">也可以在懸浮條上上下滑動來實時調節。</string>
     <string name="fs_apply">套用</string>
+    <string name="fs_open_app">開啟應用程式介面（房間·管理）</string>
     <string name="fc_play">開始或停止連點</string>
     <string name="fc_target">顯示或隱藏準星</string>
     <string name="fc_rally">開啟集結面板</string>

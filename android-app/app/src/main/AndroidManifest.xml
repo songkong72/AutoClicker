@@ -23,16 +23,32 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AutoClicker">
 
-        <!-- 메인 액티비티: 간편 시작 화면 -->
+        <!-- 투명 진입 화면: 권한이 켜져 있고 막대가 꺼져 있으면 첫 화면을 건너뛰고 바로 막대를 띄운다 -->
         <activity
+            android:name=".LaunchActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity="com.sejun.autoclicker.launch"
+            android:theme="@style/Theme.AutoClicker.Launch" />
+
+        <!-- 기존 홈 화면 아이콘(.MainActivity)을 그대로 유지하는 런처 별칭 -->
+        <activity-alias
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.AutoClicker">
+            android:targetActivity=".LaunchActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <!-- 앱 첫 화면: 권한 설정·방 관리·지휘관 메뉴·설명서 -->
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AutoClicker" />
 
         <!-- 앱 안의 사용 설명서(assets/manual.html) -->
         <activity

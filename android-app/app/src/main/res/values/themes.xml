@@ -15,4 +15,15 @@
         <!-- Background -->
         <item name="android:windowBackground">@color/background</item>
     </style>
+
+    <!-- 앱 아이콘을 눌렀을 때 첫 화면 깜빡임 없이 막대만 띄우기 위한 투명 진입 테마 -->
+    <style name="Theme.AutoClicker.Launch" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>
