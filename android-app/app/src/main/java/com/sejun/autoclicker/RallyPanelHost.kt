@@ -24,7 +24,8 @@ class RallyPanelHost(
     private val stateSource: StateSource,
     private val onSecretUnlock: () -> Unit = {},
     /** 패널에서 다른 방 번호를 입력했을 때. 새 방으로 옮기는 일은 서비스가 맡는다. */
-    private val onSwitchRoom: (String) -> Unit = {}
+    private val onSwitchRoom: (String) -> Unit = {},
+    private val onVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     private val secretTap = RallySecretTap()
     interface StateSource {
@@ -222,6 +223,7 @@ class RallyPanelHost(
         params = lp
         refresh()
         handler.post(tick)
+        onVisibilityChanged(true)
     }
 
     /**
@@ -311,6 +313,7 @@ class RallyPanelHost(
         params = null
         minimized = false
         lastRun = null
+        onVisibilityChanged(false)
     }
 
     fun toggle() { if (isShowing) hide() else show() }

@@ -259,19 +259,56 @@ class AutoClickService : AccessibilityService() {
         )
     }
 
-    /** 모드 버튼의 색을 켜진 모드에 맞춘다: 헌터 초록, 숨은그림찾기 주황, 순서 클릭 하늘색, 꺼짐 회색. 그림은 늘 목록 모양이다. */
+    /**
+     * 막대 아이콘의 켜짐/꺼짐 상태를 색 반전으로 표시한다.
+     * - 켜짐(active=true): 밝은 컬러 동그라미 배경 + 흰색 아이콘
+     * - 꺼짐(active=false): 어두운 반투명 동그라미 배경 + 기본 아이콘 색
+     */
+    private fun setButtonInverted(btn: ImageButton?, active: Boolean, activeBg: String, idleColor: String) {
+        if (btn == null) return
+        if (active) {
+            btn.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.parseColor(activeBg))
+            }
+        } else {
+            btn.setBackgroundResource(R.drawable.bg_floating_btn_circle)
+        }
+        val iconColor = Color.parseColor(if (active) "#FFFFFF" else idleColor)
+        btn.imageTintList = ColorStateList.valueOf(iconColor)
+        btn.setColorFilter(iconColor)
+        btn.invalidate()
+    }
+
+    private fun refreshRallyIcon() {
+        setButtonInverted(
+            controlView?.findViewById(R.id.btnRally),
+            active = rallyPanelHost?.isShowing == true,
+            activeBg = "#2563EB",
+            idleColor = "#38BDF8"
+        )
+    }
+
+    private fun refreshSettingsIcon() {
+        setButtonInverted(
+            controlView?.findViewById(R.id.btnSettings),
+            active = settingsDialogView != null,
+            activeBg = "#2563EB",
+            idleColor = "#CBD5E1"
+        )
+    }
+
+    /** 모드 버튼의 색을 켜진 모드나 목록 열림 상태에 맞춰 색 반전한다. */
     private fun refreshModeIcon() {
         val b = controlView?.findViewById<ImageButton>(R.id.btnBearMode) ?: return
-        val color = Color.parseColor(when {
+        val activeBg = when {
             HunterModeManager.isHunterModeEnabled -> "#10B981"
             hiddenObjUi.isActive -> "#F59E0B"
-            sequenceUi.isActive -> "#38BDF8"
-            else -> "#CBD5E1"
-        })
-        // 폰에서 색이 바뀌지 않는다는 보고가 있어, 그림의 색을 두 가지 방법으로 모두 지정하고 다시 그리게 한다.
-        b.imageTintList = android.content.res.ColorStateList.valueOf(color)
-        b.setColorFilter(color)
-        b.invalidate()
+            sequenceUi.isActive -> "#0284C7"
+            sequenceUi.isMenuShowing -> "#2563EB"
+            else -> null
+        }
+        setButtonInverted(b, active = activeBg != null, activeBg = activeBg ?: "#2563EB", idleColor = "#CBD5E1")
     }
 
     /** 숨은 곰 사냥 모드를 개방한다. 이미 열려 있으면 안내만 한다. 새 집결 팝업과 옛 대화창 양쪽에서 쓴다. */
@@ -360,7 +397,12 @@ class AutoClickService : AccessibilityService() {
                     f == null || f == room
                 }
             ).also { it.start(); rallyRoomSync = it }
-            RallyPanelHost(this, wm, source, onSecretUnlock = { unlockBearMode() }, onSwitchRoom = { code -> switchRallyRoom(code) }).also { rallyPanelHost = it }
+            RallyPanelHost(
+                this, wm, source,
+                onSecretUnlock = { unlockBearMode() },
+                onSwitchRoom = { code -> switchRallyRoom(code) },
+                onVisibilityChanged = { refreshRallyIcon() }
+            ).also { rallyPanelHost = it }
         }
         host.toggle()
     }
@@ -745,6 +787,7 @@ class AutoClickService : AccessibilityService() {
         }
 
         // 3. 집결 동시 착탄 및 그룹 작전 팝업 (🚩)
+        refreshRallyIcon()
         btnRally?.setOnClickListener {
             vibrate(20)
             hideOpacityPanel()
@@ -752,6 +795,7 @@ class AutoClickService : AccessibilityService() {
         }
 
         // 4. 인게임 실시간 설정 팝업 버튼 (⚙️)
+        refreshSettingsIcon()
         btnSettings?.setOnClickListener {
             vibrate(20)
             hideOpacityPanel()
@@ -896,11 +940,11 @@ class AutoClickService : AccessibilityService() {
 
         if (isTargetVisible) {
             btnToggle.setImageResource(R.drawable.ic_visibility_off)
-            btnToggle.setColorFilter(Color.parseColor("#94A3B8"))
+            setButtonInverted(btnToggle, active = false, activeBg = "#2563EB", idleColor = "#94A3B8")
             showToast(T.a.targetShown)
         } else {
             btnToggle.setImageResource(R.drawable.ic_visibility)
-            btnToggle.setColorFilter(Color.parseColor("#38BDF8"))
+            setButtonInverted(btnToggle, active = true, activeBg = "#2563EB", idleColor = "#94A3B8")
             showToast(T.a.targetHidden)
         }
     }
@@ -925,7 +969,7 @@ class AutoClickService : AccessibilityService() {
                     target.visibility = View.VISIBLE
                     controlView?.findViewById<ImageButton>(R.id.btnToggleTarget)?.let {
                         it.setImageResource(R.drawable.ic_visibility_off)
-                        it.setColorFilter(Color.parseColor("#94A3B8"))
+                        setButtonInverted(it, active = false, activeBg = "#2563EB", idleColor = "#94A3B8")
                     }
                 }
                 (target as? TargetCrosshairView)?.pulse()
@@ -948,11 +992,11 @@ class AutoClickService : AccessibilityService() {
         if (isControlCollapsed) {
             container.visibility = View.GONE
             btnFold.setImageResource(R.drawable.ic_chevron_down)
-            btnFold.setColorFilter(Color.parseColor("#38BDF8"))
+            setButtonInverted(btnFold, active = true, activeBg = "#2563EB", idleColor = "#CBD5E1")
         } else {
             container.visibility = View.VISIBLE
             btnFold.setImageResource(R.drawable.ic_chevron_up)
-            btnFold.setColorFilter(Color.parseColor("#CBD5E1"))
+            setButtonInverted(btnFold, active = false, activeBg = "#2563EB", idleColor = "#CBD5E1")
         }
 
         try {
@@ -1127,6 +1171,7 @@ class AutoClickService : AccessibilityService() {
         }
         settingsDialogView = null
         settingsDialogParams = null
+        refreshSettingsIcon()
     }
 
     @SuppressLint("InflateParams")
@@ -1369,6 +1414,7 @@ class AutoClickService : AccessibilityService() {
         }
 
         wm.addView(view, params)
+        refreshSettingsIcon()
     }
 
     /** 설정 팝업의 "집결 · 관리" 탭 버튼 동작을 연결하고 현재 상태에 맞게 채운다. */
@@ -1585,10 +1631,10 @@ class AutoClickService : AccessibilityService() {
 
         if (isClickingState) {
             btnPlay.setImageResource(R.drawable.ic_pause)
-            btnPlay.setColorFilter(Color.parseColor("#EF4444")) // 정지 상태: 빨간색 일시정지 아이콘
+            setButtonInverted(btnPlay, active = true, activeBg = "#EF4444", idleColor = "#22C55E")
         } else {
             btnPlay.setImageResource(R.drawable.ic_play)
-            btnPlay.setColorFilter(Color.parseColor("#22C55E")) // 대기 상태: 초록색 재생 아이콘
+            setButtonInverted(btnPlay, active = false, activeBg = "#EF4444", idleColor = "#22C55E")
         }
         updateNotification()
     }
@@ -1809,11 +1855,12 @@ class AutoClickService : AccessibilityService() {
     }
 
     private fun refreshClockIcon() {
-        val btn = controlView?.findViewById<ImageButton>(R.id.btnClock) ?: return
-        val color = Color.parseColor(if (clockView != null) "#38BDF8" else "#CBD5E1")
-        btn.imageTintList = ColorStateList.valueOf(color)
-        btn.setColorFilter(color)
-        btn.invalidate()
+        setButtonInverted(
+            controlView?.findViewById(R.id.btnClock),
+            active = clockView != null,
+            activeBg = "#2563EB",
+            idleColor = "#CBD5E1"
+        )
     }
 
     private fun toggleClock() {

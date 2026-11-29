@@ -96,8 +96,14 @@ internal class SequenceClickController(
     private var popup: View? = null
     /** 바깥 터치(막대의 모드 버튼 다시 누르기 포함)로 목록이 닫힌 시각. 같은 터치가 곧바로 목록을 다시 열지 않게 막는다. */
     private var popupClosedByOutsideAt = 0L
+    val isMenuShowing: Boolean get() = popup != null
 
-    private fun hidePopup() { remove(popup); popup = null }
+    private fun hidePopup() {
+        val had = popup != null
+        remove(popup)
+        popup = null
+        if (had) onModeChanged()
+    }
 
     /** 목록 바깥을 누르면 닫히는 작은 창으로 [content]를 띄운다. 창을 잡고 끌면 옮겨진다. */
     private fun showPopup(content: LinearLayout) {
@@ -138,7 +144,7 @@ internal class SequenceClickController(
             popupX = x; popupY = y
             try { manager.updateViewLayout(root, params) } catch (_: Exception) { }
         }
-        try { manager.addView(root, params); popup = root } catch (e: Exception) { Log.w(TAG, "모드 목록 추가 실패", e) }
+        try { manager.addView(root, params); popup = root; onModeChanged() } catch (e: Exception) { Log.w(TAG, "모드 목록 추가 실패", e) }
     }
 
     /** 목록 창을 마지막으로 둔 자리(화면 가운데 기준). 이번 실행 중에만 기억한다. */
