@@ -1806,7 +1806,7 @@ class AutoClickService : AccessibilityService() {
     private var hunterFireView: View? = null
 
     /** 곰 사냥 발사. 과녁이 출정 버튼 위에 떠 있어서, 투과시키지 않으면 클릭을 과녁이 받아 게임에 닿지 않는다. */
-    private fun fireHunter(repeatCount: Int) {
+    private fun fireHunter(repeatCount: Int, skipReadyDelay: Boolean = false): Boolean {
         val count = HunterModeManager.troops.size
         val firedIdx = HunterTroops.current(HunterModeManager.nextTroop, count)
         val fired = HunterModeManager.fire(this, repeatCount,
@@ -1815,20 +1815,144 @@ class AutoClickService : AccessibilityService() {
             // 진동은 버튼을 누를 때가 아니라 실제로 누르는 때: 부대는 짧게 한 번, 출정은 길게 한 번.
             // 막힌 누름은 떨리지 않는다(발사되지 않은 것).
             onTroopTap = { vibrate(HUNTER_BUZZ_TROOP_MS) },
-            onMarchTap = { vibrate(HUNTER_BUZZ_MARCH_MS) })
+            onMarchTap = { vibrate(HUNTER_BUZZ_MARCH_MS) },
+            skipReadyDelay = skipReadyDelay)
         if (fired && count > 1) showFiredOnButton(firedIdx)
+        return fired
     }
 
     private val hunterFireColor = "#E610B981"
+    private val hunterStandbyColor = "#E6334155"
     private var hunterLabelReset: Runnable? = null
 
-    /** 발사 버튼의 글자를 지금 상태에 맞춘다: 부대가 여럿이면 다음에 나갈 번호. */
+    private var hunterWatchState = HunterAutoWatcher.State.IDLE
+    private var hunterBaseSamples: List<Int> = emptyList()
+    private var hunterFiredAtMs = 0L
+    private var hunterWatchPending = false
+
+    private val hunterWatchRunnable = object : Runnable {
+        override fun run() {
+            if (hunterWatchState == HunterAutoWatcher.State.IDLE || !HunterModeManager.isHunterModeEnabled) return
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                stopHunterWatch()
+                showToast(T.x.hunterWatchNeedR)
+                return
+            }
+            if (hunterWatchPending) {
+                mainHandler.postDelayed(this, 120L)
+                return
+            }
+            hunterWatchPending = true
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        hunterWatchPending = false
+                        val buf = screenshot.hardwareBuffer
+                        val bmp = try {
+                            android.graphics.Bitmap.wrapHardwareBuffer(buf, screenshot.colorSpace)
+                                ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                        } catch (_: Exception) { null }
+                        try { buf.close() } catch (_: Exception) { }
+                        if (bmp != null) {
+                            try {
+                                onHunterWatchFrame(bmp)
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                        scheduleHunterWatch(120L)
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        hunterWatchPending = false
+                        scheduleHunterWatch(160L)
+                    }
+                }
+            )
+        }
+    }
+
+    private fun scheduleHunterWatch(delayMs: Long) {
+        mainHandler.removeCallbacks(hunterWatchRunnable)
+        if (hunterWatchState != HunterAutoWatcher.State.IDLE && HunterModeManager.isHunterModeEnabled) {
+            mainHandler.postDelayed(hunterWatchRunnable, delayMs)
+        }
+    }
+
+    private fun onHunterWatchFrame(bmp: android.graphics.Bitmap) {
+        val samples = HunterAutoWatcher.sampleColors(bmp, HunterModeManager.dispatchX, HunterModeManager.dispatchY)
+        val now = System.currentTimeMillis()
+        when (hunterWatchState) {
+            HunterAutoWatcher.State.IDLE -> Unit
+            HunterAutoWatcher.State.ARMING -> {
+                if (samples.isNotEmpty()) {
+                    hunterBaseSamples = samples
+                    hunterWatchState = HunterAutoWatcher.State.WATCHING
+                }
+            }
+            HunterAutoWatcher.State.WATCHING -> {
+                if (HunterAutoWatcher.isPopupOpened(hunterBaseSamples, samples)) {
+                    if (fireHunter(0, skipReadyDelay = true)) {
+                        hunterFiredAtMs = now
+                        hunterWatchState = HunterAutoWatcher.State.COOLDOWN
+                    }
+                }
+            }
+            HunterAutoWatcher.State.COOLDOWN -> {
+                if (HunterAutoWatcher.isCooldownDone(hunterBaseSamples, samples, now - hunterFiredAtMs)) {
+                    hunterBaseSamples = samples
+                    hunterWatchState = HunterAutoWatcher.State.WATCHING
+                }
+            }
+        }
+    }
+
+    private fun toggleHunterWatch() {
+        if (hunterWatchState != HunterAutoWatcher.State.IDLE) {
+            vibrate(20)
+            stopHunterWatch()
+        } else {
+            if (!HunterModeManager.hasTargets) {
+                showToast(T.x.hunterSaveFirst)
+                return
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                showToast(T.x.hunterWatchNeedR)
+                return
+            }
+            vibrate(25)
+            hunterBaseSamples = emptyList()
+            hunterWatchState = HunterAutoWatcher.State.ARMING
+            updateHunterFireLabel()
+            scheduleHunterWatch(50L)
+        }
+    }
+
+    private fun stopHunterWatch() {
+        hunterWatchState = HunterAutoWatcher.State.IDLE
+        hunterBaseSamples = emptyList()
+        hunterWatchPending = false
+        mainHandler.removeCallbacks(hunterWatchRunnable)
+        updateHunterFireLabel()
+    }
+
+    /** 발사 버튼의 글자를 지금 상태에 맞춘다: 반자동이면 대기/감시중, 수동이면 다음에 나갈 부대 번호. */
     private fun updateHunterFireLabel() {
         val v = hunterFireView as? android.widget.TextView ?: return
         hunterLabelReset?.let { mainHandler.removeCallbacks(it) }
         hunterLabelReset = null
-        v.text = HunterTroops.fireLabel(HunterModeManager.nextTroop, HunterModeManager.troops.size)
-        (v.background as? android.graphics.drawable.GradientDrawable)?.setColor(Color.parseColor(hunterFireColor))
+        if (HunterModeManager.autoWatchEnabled) {
+            val active = hunterWatchState != HunterAutoWatcher.State.IDLE
+            v.text = if (active) T.x.hunterWatchActive else T.x.hunterWatchStandby
+            (v.background as? android.graphics.drawable.GradientDrawable)?.setColor(
+                Color.parseColor(if (active) hunterFireColor else hunterStandbyColor)
+            )
+        } else {
+            v.text = HunterTroops.fireLabel(HunterModeManager.nextTroop, HunterModeManager.troops.size)
+            (v.background as? android.graphics.drawable.GradientDrawable)?.setColor(Color.parseColor(hunterFireColor))
+        }
     }
 
     /** 누른 직후 1초쯤: 방금 나간 부대 번호를 다른 색으로 보여 주고, 그 뒤 다음 번호로 돌아간다. */
@@ -1941,15 +2065,16 @@ class AutoClickService : AccessibilityService() {
         val wm = windowManager ?: return
         val dp = resources.displayMetrics.density
         val v = android.widget.TextView(this).apply {
-            text = HunterTroops.fireLabel(HunterModeManager.nextTroop, HunterModeManager.troops.size)
             textSize = 11f
             gravity = android.view.Gravity.CENTER
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.parseColor("#E610B981"))
+                setColor(Color.parseColor(hunterFireColor))
             }
         }
+        this.hunterFireView = v
+        updateHunterFireLabel()
         val size = (56 * dp).toInt()
         val lp = WindowManager.LayoutParams(
             size, size, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -1978,6 +2103,8 @@ class AutoClickService : AccessibilityService() {
                     // 옮긴 자리를 기억해 다음에 켤 때 그 자리에서 연다
                     getSharedPreferences("AutoClickerPrefs", Context.MODE_PRIVATE).edit()
                         .putInt("hunter_fire_x", lp.x).putInt("hunter_fire_y", lp.y).apply()
+                } else if (HunterModeManager.autoWatchEnabled) {
+                    toggleHunterWatch()
                 } else fireHunter(0)
             }
             true
@@ -1986,6 +2113,7 @@ class AutoClickService : AccessibilityService() {
     }
 
     private fun hideHunterFireButton() {
+        stopHunterWatch()
         hunterLabelReset?.let { mainHandler.removeCallbacks(it) }
         hunterLabelReset = null
         hunterFireView?.let { try { windowManager?.removeView(it) } catch (_: Exception) { } }
@@ -2154,6 +2282,50 @@ class AutoClickService : AccessibilityService() {
                     { HunterModeManager.timing.gapMs },
                     { HunterModeManager.setTiming(ctx, HunterModeManager.timing.copy(gapMs = it)) }),
                     android.widget.LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
+
+                // 반자동(창 뜨면 자동 출정) 스위치 줄
+                addView(android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(android.widget.LinearLayout(ctx).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL
+                        addView(android.widget.TextView(ctx).apply {
+                            text = T.x.hunterAutoTitle
+                            setTextColor(Color.parseColor("#F1F5F9"))
+                            textSize = 14f
+                            typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        })
+                        addView(android.widget.TextView(ctx).apply {
+                            text = T.x.hunterAutoSub
+                            setTextColor(Color.parseColor("#8190A8"))
+                            textSize = 11f
+                        })
+                    }, android.widget.LinearLayout.LayoutParams(0, wrap, 1f))
+                    lateinit var pill: android.widget.TextView
+                    fun paintPill() {
+                        val on = HunterModeManager.autoWatchEnabled
+                        pill.text = if (on) T.x.on else "OFF"
+                        pill.setTextColor(Color.WHITE)
+                        pill.background = round(if (on) "#10B981" else "#334155", 16)
+                    }
+                    pill = android.widget.TextView(ctx).apply {
+                        textSize = 12f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        gravity = android.view.Gravity.CENTER
+                        setOnClickListener {
+                            val next = !HunterModeManager.autoWatchEnabled
+                            if (next && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                                showToast(T.x.hunterWatchNeedR)
+                                return@setOnClickListener
+                            }
+                            HunterModeManager.setAutoWatch(ctx, next)
+                            if (!next) stopHunterWatch() else updateHunterFireLabel()
+                            paintPill()
+                        }
+                    }
+                    paintPill()
+                    addView(pill, android.widget.LinearLayout.LayoutParams(px(64), px(34)))
+                }, android.widget.LinearLayout.LayoutParams(match, wrap).apply { topMargin = px(12) })
 
                 addView(android.widget.TextView(ctx).apply {
                     text = T.x.hunterSave

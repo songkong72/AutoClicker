@@ -209,6 +209,11 @@ internal interface MoreStr {
     val hunterOff: String
     val hunterSetupTitle: String
     val hunterSetupHelp: String
+    val hunterAutoTitle: String
+    val hunterAutoSub: String
+    val hunterWatchStandby: String
+    val hunterWatchActive: String
+    val hunterWatchNeedR: String
     val troopCount: String
     val troopFewer: String
     val troopMore: String
@@ -435,6 +440,11 @@ internal object MoreKo : MoreStr {
     override val hunterOff = "🐻 헌터 모드 종료!"
     override val hunterSetupTitle = "헌터 위치 잡기"
     override val hunterSetupHelp = "과녁 → 출정 버튼 위에\n동그라미 1, 2, 3… → 쓸 부대 깃발 위에 번호 순서대로 놓고 저장\n(누를 때마다 1번부터 차례로 출정)"
+    override val hunterAutoTitle = "창 뜨면 자동 출정"
+    override val hunterAutoSub = "+만 누르면 알아서 부대→출정"
+    override val hunterWatchStandby = "🐻\n대기"
+    override val hunterWatchActive = "🟢\n감시중"
+    override val hunterWatchNeedR = "창 자동 감지는 안드로이드 11 이상에서만 쓸 수 있어요."
     override val troopCount = "부대 수"
     override val troopFewer = "부대 줄이기"
     override val troopMore = "부대 늘리기"
@@ -661,6 +671,11 @@ internal object MoreEn : MoreStr {
     override val hunterOff = "🐻 Hunter mode off!"
     override val hunterSetupTitle = "Set Hunter positions"
     override val hunterSetupHelp = "Target → on the march button\nCircles 1, 2, 3… → on the squad flags, in order, then save\n(each tap sends the next squad, starting from 1)"
+    override val hunterAutoTitle = "Auto-march on popup"
+    override val hunterAutoSub = "Tap + only; auto-picks & marches"
+    override val hunterWatchStandby = "🐻\nReady"
+    override val hunterWatchActive = "🟢\nWatch"
+    override val hunterWatchNeedR = "Auto popup detection requires Android 11 or later."
     override val troopCount = "Squads"
     override val troopFewer = "Fewer squads"
     override val troopMore = "More squads"
@@ -887,6 +902,11 @@ internal object MoreZh : MoreStr {
     override val hunterOff = "🐻 猎人模式结束！"
     override val hunterSetupTitle = "设定猎人位置"
     override val hunterSetupHelp = "准星 → 放在出征按钮上\n圆圈 1、2、3… → 按编号顺序放在要用的部队旗帜上，然后保存\n(每点一次，从第1支开始依次出征)"
+    override val hunterAutoTitle = "弹窗后自动出征"
+    override val hunterAutoSub = "只需点 +，自动选队出征"
+    override val hunterWatchStandby = "🐻\n待命"
+    override val hunterWatchActive = "🟢\n监控中"
+    override val hunterWatchNeedR = "自动识别弹窗仅支持 Android 11 及以上系统。"
     override val troopCount = "部队数"
     override val troopFewer = "减少部队"
     override val troopMore = "增加部队"
@@ -1112,6 +1132,11 @@ internal object MoreZhTw : MoreStr {
     override val hunterNeedPos = "🐻 請先設定並儲存要用的部隊和出征按鈕的位置"
     override val hunterOff = "🐻 獵人模式結束！"
     override val hunterSetupTitle = "設定獵人位置"
+    override val hunterAutoTitle = "彈窗後自動出徵"
+    override val hunterAutoSub = "只需點 +，自動選隊出徵"
+    override val hunterWatchStandby = "🐻\n待命"
+    override val hunterWatchActive = "🟢\n監控中"
+    override val hunterWatchNeedR = "自動識別彈窗僅支援 Android 11 及以上系統。"
     override val hunterSetupHelp = "準星 → 放在出徵按鈕上\n圓圈 1、2、3… → 按編號順序放在要用的部隊旗幟上，然後儲存\n(每點一次，從第1支開始依次出征)"
     override val troopCount = "部隊數"
     override val troopFewer = "減少部隊"

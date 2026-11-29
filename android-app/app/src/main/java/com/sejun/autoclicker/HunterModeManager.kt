@@ -28,6 +28,10 @@ object HunterModeManager {
     var timing = HunterTiming()
         private set
 
+    /** 창 뜨면 자동 출정(반자동 감시) 켜짐 여부. */
+    var autoWatchEnabled = false
+        private set
+
     /** 다음 발사에 쓸 부대 번호(0부터). 저장 값이 아니라 이번 실행 중에만 기억한다. */
     var nextTroop = 0
         private set
@@ -52,6 +56,14 @@ object HunterModeManager {
         timing = HunterTiming(
             HunterTiming.clampReady(p.getLong("readyMs", HunterTiming.DEFAULT_READY_MS)),
             HunterTiming.clampGap(p.getLong("gapMs", HunterTiming.DEFAULT_GAP_MS)))
+        autoWatchEnabled = p.getBoolean("autoWatch", false)
+    }
+
+    /** 반자동(창 뜨면 자동 출정) 설정을 저장한다. */
+    fun setAutoWatch(service: AutoClickService, on: Boolean) {
+        autoWatchEnabled = on
+        service.getSharedPreferences("HunterPrefs", Context.MODE_PRIVATE).edit()
+            .putBoolean("autoWatch", on).apply()
     }
 
     /** 발사 시간을 바꾸고 바로 저장한다(다음 발사부터 적용). */
@@ -79,7 +91,7 @@ object HunterModeManager {
      * [onTroopTap]·[onMarchTap]은 부대·출정을 누르는 바로 그때 부른다(사용자가 진동으로 누른 때를 알 수 있게).
      */
     fun fire(service: AutoClickService, repeatCount: Int, beforeTap: () -> Unit = {}, afterTap: () -> Unit = {},
-             onTroopTap: () -> Unit = {}, onMarchTap: () -> Unit = {}): Boolean {
+             onTroopTap: () -> Unit = {}, onMarchTap: () -> Unit = {}, skipReadyDelay: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
         if (!hasTargets) {
             Toast.makeText(service, T.x.hunterSaveFirst, Toast.LENGTH_SHORT).show()
@@ -94,8 +106,8 @@ object HunterModeManager {
         nextTroop = HunterTroops.next(idx, list.size) // 다음 발사는 다음 부대. 마지막이면 1번으로.
         beforeTap()
         val main = Handler(Looper.getMainLooper())
-        // 과녁이 투과로 바뀌는 시간(SETTLE_MS)은 쉬는 시간 안에 들어간다
-        val first = maxOf(SETTLE_MS, t.readyMs)
+        // 반자동 감지가 이미 창이 뜬 것을 확인한 뒤라면 readyMs를 기다리지 않고 즉시 부대를 누른다
+        val first = if (skipReadyDelay) SETTLE_MS else maxOf(SETTLE_MS, t.readyMs)
         main.postDelayed({ tap(service, troop.x.toFloat(), troop.y.toFloat()); onTroopTap() }, first)
         main.postDelayed({
             tap(service, dispatchX.toFloat(), dispatchY.toFloat())
