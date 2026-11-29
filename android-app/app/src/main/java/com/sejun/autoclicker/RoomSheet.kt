@@ -1,6 +1,7 @@
 package com.sejun.autoclicker
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,7 +19,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  * 삭제는 같은 창 안에서 한 번 더 묻는다. 무엇을 보여 줄지는 [RoomChooser]가 정하고, 여기서는 그리기만 한다.
  */
 internal class RoomSheet(
-    private val activity: Activity,
+    private val activity: Context,
     private var rows: List<Row>,
     private val current: String,
     /** 서버 목록을 받지 못했을 때 등 제목 아래에 보일 안내. 없으면 null. */
@@ -45,6 +46,13 @@ internal class RoomSheet(
     private var pendingDelete: String? = null
     private var deleting = false
     private var dialog: BottomSheetDialog? = null
+    private var overlay: OverlaySheetWindow? = null
+    private var overlayShowing = false
+    private fun dismiss() {
+        dialog?.dismiss()
+        overlay?.dismiss()
+    }
+    private fun isShowing() = (dialog?.isShowing == true) || overlayShowing
     private val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(px(16), px(10), px(16), px(28))
@@ -55,18 +63,26 @@ internal class RoomSheet(
     }
 
     fun show() {
-        val d = BottomSheetDialog(activity)
-        dialog = d
         render()
-        d.setContentView(root)
-        d.setOnShowListener {
-            // 창의 기본 바탕을 지워 둥근 모서리가 보이게 하고, 처음부터 다 펼친다
-            d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
-                sheet.setBackgroundColor(Color.TRANSPARENT)
-                BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+        if (activity is Activity) {
+            val d = BottomSheetDialog(activity)
+            dialog = d
+            d.setContentView(root)
+            d.setOnShowListener {
+                // 창의 기본 바탕을 지워 둥근 모서리가 보이게 하고, 처음부터 다 펼친다
+                d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                    sheet.setBackgroundColor(Color.TRANSPARENT)
+                    BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+                }
+            }
+            d.show()
+        } else {
+            overlayShowing = true
+            overlay = OverlaySheetWindow(activity, root, cancelable = true, focusable = false).apply {
+                onDismiss = { overlayShowing = false }
+                show()
             }
         }
-        d.show()
     }
 
     private fun box(color: Int, radius: Int, strokeColor: Int? = null) = GradientDrawable().apply {
@@ -129,11 +145,11 @@ internal class RoomSheet(
             background = box(Color.WHITE, 16, blue)
             addView(icon(R.drawable.ic_add, blue, 18))
             addView(label(T.a.newRoomTitle, 16f, blue, bold = true).apply { setPadding(px(8), 0, 0, 0) })
-            setOnClickListener { dialog?.dismiss(); onNew() }
+            setOnClickListener { dismiss(); onNew() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(52)).apply { topMargin = px(14) })
         if (showType) root.addView(label(T.a.typeNumber, 15f, blue, bold = true).apply {
             gravity = Gravity.CENTER
-            setOnClickListener { dialog?.dismiss(); onType() }
+            setOnClickListener { dismiss(); onType() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(6) })
     }
 
@@ -155,7 +171,7 @@ internal class RoomSheet(
                 gravity = Gravity.CENTER; setPadding(px(12), 0, px(12), 0)
                 background = box(if (isCurrent) blue else Color.parseColor("#F2F3F5"), 14)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(28)))
-            setOnClickListener { dialog?.dismiss(); onPick(r.code) }
+            setOnClickListener { dismiss(); onPick(r.code) }
         }
     }
 
@@ -209,7 +225,7 @@ internal class RoomSheet(
                     onDelete(code) { ok ->
                         deleting = false
                         if (ok) { rows = rows.filter { it.code != code }; pendingDelete = null }
-                        if (dialog?.isShowing == true) render()
+                        if (isShowing()) render()
                     }
                 }
             }, LinearLayout.LayoutParams(0, px(50), 1f).apply { leftMargin = px(8) })

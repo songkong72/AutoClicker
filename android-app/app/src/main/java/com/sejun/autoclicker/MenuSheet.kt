@@ -1,6 +1,7 @@
 package com.sejun.autoclicker
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,7 +15,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /** 아래에서 올라오는 메뉴 창. 방 선택 창([RoomSheet])과 같은 모양으로, 제목 아래에 누를 수 있는 줄들을 보여 준다. */
-internal class MenuSheet(private val activity: Activity, private val title: String, private val items: List<Item>) {
+internal class MenuSheet(private val activity: Context, private val title: String, private val items: List<Item>) {
     /** [badge]는 줄 오른쪽의 작은 꼬리표(예: "개발자 전용"). 없으면 null. */
     data class Item(val label: String, val badge: String? = null, val onClick: () -> Unit)
 
@@ -22,7 +23,9 @@ internal class MenuSheet(private val activity: Activity, private val title: Stri
     private fun px(v: Int) = (v * dp).toInt()
 
     fun show() {
-        val d = BottomSheetDialog(activity)
+        val d = if (activity is Activity) BottomSheetDialog(activity) else null
+        var overlay: OverlaySheetWindow? = null
+        fun dismiss() { d?.dismiss(); overlay?.dismiss() }
         val ink = Color.parseColor("#16181D")
         val sub = Color.parseColor("#5B6270")
         val root = LinearLayout(activity).apply {
@@ -56,17 +59,21 @@ internal class MenuSheet(private val activity: Activity, private val title: Stri
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(26)))
                 addView(ImageView(activity).apply { setImageResource(R.drawable.ic_chevron_right); setColorFilter(Color.parseColor("#9AA1AD")) },
                     LinearLayout.LayoutParams(px(20), px(20)).apply { leftMargin = px(6) })
-                setOnClickListener { d.dismiss(); item.onClick() }
+                setOnClickListener { dismiss(); item.onClick() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(56)))
         }
 
-        d.setContentView(root)
-        d.setOnShowListener {
-            d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
-                sheet.setBackgroundColor(Color.TRANSPARENT)
-                BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+        if (d != null) {
+            d.setContentView(root)
+            d.setOnShowListener {
+                d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                    sheet.setBackgroundColor(Color.TRANSPARENT)
+                    BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+                }
             }
+            d.show()
+        } else {
+            overlay = OverlaySheetWindow(activity, root, cancelable = true, focusable = false).also { it.show() }
         }
-        d.show()
     }
 }

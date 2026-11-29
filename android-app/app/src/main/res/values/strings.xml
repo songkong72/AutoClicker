@@ -74,6 +74,9 @@
     <string name="am_volume_tip">💡 연타 중 스마트폰 볼륨 키를 누르면 즉시 긴급 정지됩니다.</string>
     <string name="am_emergency">🛑 치료 연타 즉시 정지</string>
     <string name="am_open_panel">집결 화면 열기</string>
+    <string name="fs_popup_title">오토클리커 설정</string>
+    <string name="fs_tab_click">⚡ 연타 설정</string>
+    <string name="fs_tab_rally">🚩 집결 · 관리</string>
     <string name="fs_title">연타 세부 설정</string>
     <string name="fs_interval">클릭 주기</string>
     <string name="fs_sec">초</string>
@@ -93,7 +96,6 @@
     <string name="fs_opacity">버튼 투명도</string>
     <string name="fs_opacity_tip">플로팅 바 위에서 위/아래 제스처로 실시간 조절도 가능합니다.</string>
     <string name="fs_apply">적용</string>
-    <string name="fs_open_app">앱 화면 열기 (방·관리)</string>
     <string name="fc_play">연타 시작 또는 정지</string>
     <string name="fc_target">과녁 보이기 또는 숨기기</string>
     <string name="fc_rally">집결 화면 열기</string>

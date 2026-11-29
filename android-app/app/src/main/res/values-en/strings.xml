@@ -48,6 +48,9 @@
     <string name="am_volume_tip">💡 Press a volume key while tapping to stop at once.</string>
     <string name="am_emergency">🛑 Stop tapping now</string>
     <string name="am_open_panel">Open rally panel</string>
+    <string name="fs_popup_title">AutoClicker settings</string>
+    <string name="fs_tab_click">⚡ Auto-tap</string>
+    <string name="fs_tab_rally">🚩 Rally · Manage</string>
     <string name="fs_title">Auto-tap settings</string>
     <string name="fs_interval">Tap interval</string>
     <string name="fs_sec">s</string>
@@ -67,7 +70,6 @@
     <string name="fs_opacity">Button opacity</string>
     <string name="fs_opacity_tip">You can also adjust it live by swiping up or down on the floating bar.</string>
     <string name="fs_apply">Apply</string>
-    <string name="fs_open_app">Open app screen (rooms · manage)</string>
     <string name="fc_play">Start or stop tapping</string>
     <string name="fc_target">Show or hide target</string>
     <string name="fc_rally">Open rally panel</string>

@@ -48,6 +48,9 @@
     <string name="am_volume_tip">💡 连点时按音量键可以立即停止。</string>
     <string name="am_emergency">🛑 立即停止连点</string>
     <string name="am_open_panel">打开集结面板</string>
+    <string name="fs_popup_title">AutoClicker 设置</string>
+    <string name="fs_tab_click">⚡ 连点设置</string>
+    <string name="fs_tab_rally">🚩 集结 · 管理</string>
     <string name="fs_title">连点设置</string>
     <string name="fs_interval">点击间隔</string>
     <string name="fs_sec">秒</string>
@@ -67,7 +70,6 @@
     <string name="fs_opacity">按钮透明度</string>
     <string name="fs_opacity_tip">也可以在悬浮条上上下滑动来实时调节。</string>
     <string name="fs_apply">应用</string>
-    <string name="fs_open_app">打开应用界面（房间·管理）</string>
     <string name="fc_play">开始或停止连点</string>
     <string name="fc_target">显示或隐藏准星</string>
     <string name="fc_rally">打开集结面板</string>

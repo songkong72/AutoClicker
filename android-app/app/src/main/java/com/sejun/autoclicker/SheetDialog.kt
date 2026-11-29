@@ -1,6 +1,7 @@
 package com.sejun.autoclicker
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -21,7 +22,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  * 제목과 설명 아래에 [content]를 채우고, 맨 아래 버튼 줄은 [actions]로 정한다. 내용이 길면 스크롤된다.
  */
 internal class SheetDialog(
-    private val activity: Activity,
+    private val activity: Context,
     private val title: String,
     private val message: String = "",
     /** false면 바깥을 눌러도, 뒤로 가기나 아래로 밀어도 닫히지 않는다. 버튼으로만 닫는다. */
@@ -44,7 +45,7 @@ internal class SheetDialog(
         fun act(label: String, kind: Kind = Kind.NORMAL, run: () -> Unit = {}) = Action(label, kind) { run(); true }
 
         /** 확인/취소를 묻는 창. [danger]면 확인 버튼이 빨갛다. */
-        fun confirm(activity: Activity, title: String, message: String, confirmLabel: String, danger: Boolean = false, onConfirm: () -> Unit) {
+        fun confirm(activity: Context, title: String, message: String, confirmLabel: String, danger: Boolean = false, onConfirm: () -> Unit) {
             SheetDialog(activity, title, message).actions(
                 act(T.s.cancel),
                 act(confirmLabel, if (danger) Kind.DANGER_FILL else Kind.PRIMARY, onConfirm)
@@ -54,14 +55,18 @@ internal class SheetDialog(
 
     private val dp = activity.resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
-    private val dialog = BottomSheetDialog(activity)
+    private var dialog: BottomSheetDialog? = if (activity is Activity) BottomSheetDialog(activity) else null
+    private var overlay: OverlaySheetWindow? = null
     private var actionList: List<Action> = emptyList()
 
     /** 제목·설명 아래에 들어갈 내용. 호출하는 쪽이 여기에 뷰를 더한다. */
     val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
     fun actions(vararg list: Action): SheetDialog { actionList = list.toList(); return this }
-    fun dismiss() = dialog.dismiss()
+    fun dismiss() {
+        dialog?.dismiss()
+        overlay?.dismiss()
+    }
 
     fun box(color: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
         setColor(color); cornerRadius = radius * dp
@@ -180,21 +185,33 @@ internal class SheetDialog(
                 addView(TextView(activity).apply {
                     text = a.label; textSize = 16f; setTextColor(fg); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
                     background = box(bg, 16)
-                    setOnClickListener { if (a.onClick()) dialog.dismiss() }
+                    setOnClickListener { if (a.onClick()) dismiss() }
                 }, LinearLayout.LayoutParams(0, px(52), 1f).apply { if (i > 0) leftMargin = px(8) })
             }
         }, lp(top = 16))
 
-        dialog.setContentView(root)
-        if (!cancelable) { dialog.setCancelable(false); dialog.setCanceledOnTouchOutside(false) }
-        // 자판이 올라와도 입력 칸과 버튼이 가려지지 않게 창을 자판 위로 올린다
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        dialog.setOnShowListener {
-            dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
-                sheet.setBackgroundColor(Color.TRANSPARENT)
-                BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true; isHideable = cancelable }
+        val d = dialog
+        if (d != null) {
+            d.setContentView(root)
+            if (!cancelable) { d.setCancelable(false); d.setCanceledOnTouchOutside(false) }
+            // 자판이 올라와도 입력 칸과 버튼이 가려지지 않게 창을 자판 위로 올린다
+            d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            d.setOnShowListener {
+                d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                    sheet.setBackgroundColor(Color.TRANSPARENT)
+                    BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true; isHideable = cancelable }
+                }
             }
+            d.show()
+        } else {
+            val hasInput = hasEditText(root)
+            overlay = OverlaySheetWindow(activity, root, cancelable = cancelable, focusable = hasInput).also { it.show() }
         }
-        dialog.show()
+    }
+
+    private fun hasEditText(v: View): Boolean = when (v) {
+        is EditText -> true
+        is ViewGroup -> (0 until v.childCount).any { hasEditText(v.getChildAt(it)) }
+        else -> false
     }
 }

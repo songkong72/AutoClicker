@@ -32,7 +32,11 @@ class ManualActivity : Activity() {
         }
         /** 설명서 안에서 움직이는 주소인지(바깥 주소는 막는다). */
         fun isInside(url: String?): Boolean = url != null && url.substringBefore('#').let { it == PAGE || it == PAGE_EN || it == PAGE_ZH || it == PAGE_ZH_TW }
-        fun open(context: Context) = context.startActivity(Intent(context, ManualActivity::class.java))
+        fun open(context: Context) {
+            val intent = Intent(context, ManualActivity::class.java)
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
     }
 
     private lateinit var web: WebView

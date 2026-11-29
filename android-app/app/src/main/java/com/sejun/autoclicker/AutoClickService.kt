@@ -445,6 +445,14 @@ class AutoClickService : AccessibilityService() {
         Log.d(TAG, "AutoClickService destroyed.")
     }
 
+    /** 집결 방·인증·지휘관 관리 등 공용 흐름(전체 앱 화면과 같은 동작을 팝업 탭에서도 실행). */
+    private val hub by lazy {
+        RallyHub(this) {
+            refreshSettingsRallyTab()
+            refreshMemberIcons()
+        }
+    }
+
     /**
      * 화면에 컨트롤 패널과 조준점 과녁을 띄웁니다.
      * 이미 떠 있다면 기존 상태를 안전하게 리셋하고 새로 띄웁니다!
@@ -472,6 +480,7 @@ class AutoClickService : AccessibilityService() {
         }
         updateNotification()
         onOverlaysVisibilityChanged?.invoke(true)
+        hub.verifyServerAdmin()
 
         MainThreadWatchdog.start()
     }
@@ -1112,9 +1121,28 @@ class AutoClickService : AccessibilityService() {
         }
 
         val btnClose = view.findViewById<ImageButton>(R.id.btnDialogClose)
+        val btnTabClick = view.findViewById<TextView>(R.id.btnTabClick)
+        val btnTabRally = view.findViewById<TextView>(R.id.btnTabRally)
+        val panelTabClick = view.findViewById<View>(R.id.panelTabClick)
+        val panelTabRally = view.findViewById<View>(R.id.panelTabRally)
         val btnSave = view.findViewById<Button>(R.id.btnDialogSave)
-        val btnOpenApp = view.findViewById<TextView>(R.id.btnDialogOpenApp)
         val etInterval = view.findViewById<EditText>(R.id.dialogEtInterval)
+
+        fun switchPopupTab(rallyTab: Boolean) {
+            panelTabClick.visibility = if (rallyTab) View.GONE else View.VISIBLE
+            panelTabRally.visibility = if (rallyTab) View.VISIBLE else View.GONE
+            btnTabClick.setBackgroundResource(if (rallyTab) 0 else R.drawable.bg_chip_selected)
+            btnTabClick.setTextColor(Color.parseColor(if (rallyTab) "#94A3B8" else "#FFFFFF"))
+            btnTabRally.setBackgroundResource(if (rallyTab) R.drawable.bg_chip_selected else 0)
+            btnTabRally.setTextColor(Color.parseColor(if (rallyTab) "#FFFFFF" else "#94A3B8"))
+            if (rallyTab) {
+                hub.verifyServerAdmin()
+                refreshSettingsRallyTab()
+            }
+        }
+        btnTabClick.setOnClickListener { vibrate(15); switchPopupTab(false) }
+        btnTabRally.setOnClickListener { vibrate(15); switchPopupTab(true) }
+        bindSettingsRallyTab(view)
 
         val chip100 = view.findViewById<TextView>(R.id.dialogChip100)
         val chip200 = view.findViewById<TextView>(R.id.dialogChip200)
@@ -1294,14 +1322,160 @@ class AutoClickService : AccessibilityService() {
             onStatusChanged?.invoke(isClicking) // 앱 첫 화면의 설정 요약 한 줄을 새 값으로
         }
 
-        btnOpenApp?.setOnClickListener {
-            vibrate(20)
-            applyOverlayAlpha(currentOverlayAlpha)
-            hideSettingsDialog()
-            openHomeScreen()
+        wm.addView(view, params)
+    }
+
+    /** 설정 팝업의 "집결 · 관리" 탭 버튼 동작을 연결하고 현재 상태에 맞게 채운다. */
+    private fun bindSettingsRallyTab(view: View) {
+        view.findViewById<View>(R.id.dialogSegUser)?.setOnClickListener {
+            if (!PreferencesHelper.isUserView(this)) hub.enterUserView()
+        }
+        view.findViewById<View>(R.id.dialogSegLeader)?.setOnClickListener {
+            if (PreferencesHelper.isUserView(this)) hub.setUserView(false)
+            if (PreferencesHelper.isAdminMode(this)) hub.switchToLeader()
+        }
+        view.findViewById<View>(R.id.dialogSegAdmin)?.setOnClickListener {
+            if (PreferencesHelper.isUserView(this)) hub.setUserView(false)
+            if (!PreferencesHelper.isAdminMode(this)) hub.enterFromRoster(askCodeIfNot = true)
         }
 
-        wm.addView(view, params)
+        view.findViewById<View>(R.id.btnDialogAuthAction)?.setOnClickListener {
+            when {
+                PreferencesHelper.isUserView(this) ->
+                    if (hub.roomPrefs().getString(AdminRosterUi.KEY_REQUEST, null) != null) hub.openRepRequest() else hub.showVerificationDialog()
+                PreferencesHelper.isAdminMode(this) -> hub.showAdminMenu()
+                PreferencesHelper.isRosterAdmin(this) -> hub.enterFromRoster(askCodeIfNot = true)
+                hub.roomPrefs().getString(AdminRosterUi.KEY_REQUEST, null) != null -> hub.openRepRequest()
+                else -> hub.showVerificationDialog()
+            }
+        }
+
+        view.findViewById<View>(R.id.tvDialogRoomGroup)?.setOnClickListener { hub.showGroupSheet() }
+        view.findViewById<View>(R.id.btnDialogPickRoom)?.setOnClickListener { hub.showRoomChooser() }
+        view.findViewById<View>(R.id.btnDialogShareRoom)?.setOnClickListener { hub.shareCurrentRoom() }
+        view.findViewById<View>(R.id.btnDialogChangeRoom)?.setOnClickListener { hub.showRoomChooser() }
+        view.findViewById<View>(R.id.btnDialogManage)?.setOnClickListener { hub.showAdminMenu() }
+        view.findViewById<View>(R.id.btnDialogManual)?.setOnClickListener {
+            applyOverlayAlpha(currentOverlayAlpha)
+            hideSettingsDialog()
+            ManualActivity.open(this)
+        }
+        view.findViewById<View>(R.id.btnDialogOpenRally)?.setOnClickListener {
+            if (!PreferencesHelper.hasAccess(this)) {
+                showToast(T.a.needAuthToast)
+                hub.showVerificationDialog()
+                return@setOnClickListener
+            }
+            if (hub.group() == null) {
+                hub.showGroupSheet()
+                return@setOnClickListener
+            }
+            if ((hub.roomPrefs().getString("cloud_room_number", "") ?: "").isEmpty()) {
+                showToast(T.a.joinRoomFirst)
+                hub.showRoomChooser()
+                return@setOnClickListener
+            }
+            applyOverlayAlpha(currentOverlayAlpha)
+            hideSettingsDialog()
+            toggleRallyPanel()
+        }
+        refreshSettingsRallyTab()
+    }
+
+    /** 설정 팝업이 열려 있을 때 "집결 · 관리" 탭의 역할·인증·방 카드 표시를 최신 상태로 맞춘다. */
+    private fun refreshSettingsRallyTab() {
+        val view = settingsDialogView ?: return
+        val prefs = hub.roomPrefs()
+        val userView = PreferencesHelper.isUserView(this)
+        val adminMode = PreferencesHelper.isAdminMode(this)
+        val roster = PreferencesHelper.isRosterAdmin(this) && !userView
+        val seg = RoleSwitch.model(prefs.getBoolean("is_owner_cached", false), PreferencesHelper.isRosterAdmin(this), userView, adminMode)
+
+        view.findViewById<View>(R.id.dialogRoleSegments)?.visibility = if (seg.visible) View.VISIBLE else View.GONE
+        val segUser = view.findViewById<TextView>(R.id.dialogSegUser)
+        val segLeader = view.findViewById<TextView>(R.id.dialogSegLeader)
+        val segAdmin = view.findViewById<TextView>(R.id.dialogSegAdmin)
+        segUser?.visibility = if (seg.showUser) View.VISIBLE else View.GONE
+        listOf(segUser to RoleSwitch.Seg.USER, segLeader to RoleSwitch.Seg.LEADER, segAdmin to RoleSwitch.Seg.ADMIN).forEach { (tv, s) ->
+            if (tv == null) return@forEach
+            val on = s == seg.selected
+            tv.setBackgroundResource(if (on) R.drawable.bg_chip_selected else 0)
+            tv.setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#94A3B8"))
+        }
+
+        val cardAuth = view.findViewById<View>(R.id.dialogCardAuth)
+        val tvAuthTitle = view.findViewById<TextView>(R.id.tvDialogAuthTitle)
+        val tvAuthSub = view.findViewById<TextView>(R.id.tvDialogAuthSub)
+        val btnAuth = view.findViewById<TextView>(R.id.btnDialogAuthAction)
+        val showAuthCard = !(!userView && (adminMode || roster))
+        cardAuth?.visibility = if (showAuthCard) View.VISIBLE else View.GONE
+        if (showAuthCard) {
+            val req = prefs.getString(AdminRosterUi.KEY_REQUEST, null)
+            when {
+                userView -> {
+                    tvAuthTitle?.text = T.a.previewTitle
+                    tvAuthTitle?.setTextColor(Color.parseColor("#FBBF24"))
+                    if (req != null) {
+                        tvAuthSub?.text = T.a.repPendingPrefix + RallyRoles.groupLabel(req) + T.a.previewPendingTail
+                        btnAuth?.text = T.a.checkApproved
+                    } else {
+                        tvAuthSub?.text = T.a.previewBody
+                        btnAuth?.text = T.a.verify
+                    }
+                }
+                req != null -> {
+                    tvAuthTitle?.text = T.a.repPendingTitle
+                    tvAuthTitle?.setTextColor(Color.parseColor("#FBBF24"))
+                    tvAuthSub?.text = RallyRoles.groupLabel(req) + T.a.repPendingTail
+                    btnAuth?.text = T.a.checkApproved
+                }
+                PreferencesHelper.isVerified(this) -> {
+                    val uid = PreferencesHelper.getVerifiedUserId(this)
+                    tvAuthTitle?.text = T.a.verifiedTitle
+                    tvAuthTitle?.setTextColor(Color.parseColor("#34D399"))
+                    tvAuthSub?.text = if (uid.isNotEmpty()) T.a.verifiedId(uid) else T.a.verifiedBody
+                    btnAuth?.text = T.a.changeAuth
+                }
+                else -> {
+                    tvAuthTitle?.text = T.a.lockedTitle
+                    tvAuthTitle?.setTextColor(Color.parseColor("#FBBF24"))
+                    tvAuthSub?.text = T.a.lockedBody
+                    btnAuth?.text = T.a.verify
+                }
+            }
+        }
+
+        val hasAccess = PreferencesHelper.hasAccess(this)
+        view.findViewById<View>(R.id.dialogCardRoom)?.visibility = if (hasAccess) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.btnDialogOpenRally)?.visibility = if (hasAccess) View.VISIBLE else View.GONE
+        if (hasAccess) {
+            val room = prefs.getString("cloud_room_number", "") ?: ""
+            val hasRoom = room.isNotEmpty()
+            view.findViewById<TextView>(R.id.tvDialogRoomGroup)?.text =
+                (hub.group()?.label ?: T.a.setGroup) + if (hub.groupLocked() || hub.leaderLocked()) " 🔒" else " ›"
+            view.findViewById<TextView>(R.id.tvDialogRoleChip)?.text = if (adminMode) T.s.commander else T.s.leader
+            view.findViewById<View>(R.id.rowDialogRoomNumber)?.visibility = if (hasRoom) View.VISIBLE else View.GONE
+            view.findViewById<TextView>(R.id.tvDialogRoomNumber)?.text = room
+            view.findViewById<TextView>(R.id.tvDialogRoomSummary)?.text =
+                RoomChooser.summaryFromLine(RoomListCache.load(prefs).firstOrNull { it.first == room }?.second).orEmpty()
+            val status = listOf(
+                when {
+                    hasRoom -> ""
+                    adminMode -> T.a.pickOrCreate
+                    else -> T.a.pickRoom
+                },
+                hub.rosterStatus
+            ).filter { it.isNotEmpty() }.joinToString("\n")
+            val tvStatus = view.findViewById<TextView>(R.id.tvDialogRoomStatus)
+            tvStatus?.text = status
+            tvStatus?.visibility = if (status.isEmpty()) View.GONE else View.VISIBLE
+
+            view.findViewById<View>(R.id.btnDialogPickRoom)?.visibility = if (hasRoom) View.GONE else View.VISIBLE
+            view.findViewById<View>(R.id.rowDialogRoomActions)?.visibility = if (hasRoom || adminMode) View.VISIBLE else View.GONE
+            view.findViewById<View>(R.id.btnDialogShareRoom)?.visibility = if (adminMode && hasRoom) View.VISIBLE else View.GONE
+            view.findViewById<View>(R.id.btnDialogChangeRoom)?.visibility = if (hasRoom) View.VISIBLE else View.GONE
+            view.findViewById<View>(R.id.btnDialogManage)?.visibility = if (adminMode) View.VISIBLE else View.GONE
+        }
     }
 
     fun toggleAutoClick() {

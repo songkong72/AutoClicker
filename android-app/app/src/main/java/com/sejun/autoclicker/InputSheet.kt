@@ -1,6 +1,7 @@
 package com.sejun.autoclicker
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -21,7 +22,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  * 입력 칸은 [fields]로 하나 이상 받는다. [onSubmit]이 true를 돌려주면 창을 닫고, false면 열어 둔다(입력이 잘못됐을 때).
  */
 internal class InputSheet(
-    private val activity: Activity,
+    private val activity: Context,
     private val title: String,
     private val message: String,
     private val fields: List<Field>,
@@ -48,7 +49,9 @@ internal class InputSheet(
     private fun px(v: Int) = (v * dp).toInt()
 
     fun show() {
-        val d = BottomSheetDialog(activity)
+        val d = if (activity is Activity) BottomSheetDialog(activity) else null
+        var overlay: OverlaySheetWindow? = null
+        fun dismiss() { d?.dismiss(); overlay?.dismiss() }
         val ink = Color.parseColor("#16181D")
         val sub = Color.parseColor("#5B6270")
         val blue = Color.parseColor("#1F3FA6")
@@ -109,12 +112,12 @@ internal class InputSheet(
             if (showCancel) addView(TextView(activity).apply {
                 text = T.s.cancel; textSize = 16f; setTextColor(ink); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
                 background = box(Color.WHITE, 16, Color.parseColor("#C9CDD6"))
-                setOnClickListener { d.dismiss() }
+                setOnClickListener { dismiss() }
             }, LinearLayout.LayoutParams(0, px(52), 1f))
             addView(TextView(activity).apply {
                 text = submitLabel; textSize = 16f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
                 background = box(blue, 16)
-                setOnClickListener { if (onSubmit(inputs.map { it.text.toString() })) d.dismiss() }
+                setOnClickListener { if (onSubmit(inputs.map { it.text.toString() })) dismiss() }
             }, LinearLayout.LayoutParams(0, px(52), 1f).apply { if (showCancel) leftMargin = px(8) })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(14) })
 
@@ -122,7 +125,7 @@ internal class InputSheet(
             root.addView(TextView(activity).apply {
                 text = l.label; textSize = 15f; setTextColor(blue); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
                 background = box(Color.WHITE, 16, blue)
-                setOnClickListener { d.dismiss(); l.onClick() }
+                setOnClickListener { dismiss(); l.onClick() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(48)).apply { topMargin = px(10) })
         }
 
@@ -130,21 +133,25 @@ internal class InputSheet(
             root.addView(TextView(activity).apply {
                 text = l.label; textSize = 13f; setTextColor(sub); gravity = Gravity.CENTER
                 setPadding(px(8), px(10), px(8), px(10))
-                setOnClickListener { d.dismiss(); l.onClick() }
+                setOnClickListener { dismiss(); l.onClick() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.CENTER_HORIZONTAL; topMargin = px(6)
             })
         }
 
-        d.setContentView(root)
-        // 자판이 올라와도 입력 칸과 버튼이 가려지지 않게 창을 자판 위로 올린다
-        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        d.setOnShowListener {
-            d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
-                sheet.setBackgroundColor(Color.TRANSPARENT)
-                BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+        if (d != null) {
+            d.setContentView(root)
+            // 자판이 올라와도 입력 칸과 버튼이 가려지지 않게 창을 자판 위로 올린다
+            d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            d.setOnShowListener {
+                d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                    sheet.setBackgroundColor(Color.TRANSPARENT)
+                    BottomSheetBehavior.from(sheet).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
+                }
             }
+            d.show()
+        } else {
+            overlay = OverlaySheetWindow(activity, root, cancelable = true, focusable = true).also { it.show() }
         }
-        d.show()
     }
 }

@@ -1,9 +1,10 @@
 package com.sejun.autoclicker
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.widget.Toast
 import com.sejun.autoclicker.SheetDialog.Companion.act
@@ -13,16 +14,17 @@ import java.util.Date
 import java.util.Locale
 
 /** 개발자 전용 "지휘관 관리" 화면과 "내 기기 ID" 안내. 화면은 코드로 만든다. 서버 통신은 백그라운드 스레드에서 한다. */
-internal class AdminRosterUi(private val activity: Activity, private val server: AdminServer) {
+internal class AdminRosterUi(private val activity: Context, private val server: AdminServer) {
 
     private var manageDialog: SheetDialog? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
         /** 이 폰에 연맹 대표 신청이 걸려 있을 때 그 소속("2000-WBI")을 적어 두는 자리. 첫 화면의 대기 카드가 본다. */
         const val KEY_REQUEST = "rep_request_group"
     }
 
-    private fun ui(block: () -> Unit) = activity.runOnUiThread(block)
+    private fun ui(block: () -> Unit) = mainHandler.post(block)
     private fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
 
     private fun copy(label: String, text: String) {
