@@ -242,6 +242,41 @@ internal interface AppStr {
     val notiIdleSub: String
     val notiStop: String
     val notiClose: String
+    val giftTitle: String
+    val giftActiveLoading: String
+    fun giftActiveCount(n: Int): String
+    val giftActiveHint: String
+    val giftIdListTitle: String
+    fun giftCountCap(n: Int, max: Int): String
+    val giftTabSingle: String
+    val giftTabBulk: String
+    val giftIdHint: String
+    val giftServerHint: String
+    val giftNameHint: String
+    val giftAddBtn: String
+    val giftEmptyList: String
+    val giftBulkGuide: String
+    val giftPasteBtn: String
+    val giftApplyBulkBtn: String
+    fun giftOpenWeb(n: Int): String
+    val giftErrId: String
+    val giftErrServer: String
+    val giftErrDup: String
+    fun giftErrFull(max: Int): String
+    fun giftErrLine(row: Int, detail: String): String
+    fun giftSavedBulk(n: Int): String
+    val giftClipboardEmpty: String
+    val giftFillBtn: String
+    val giftBannerLoading: String
+    fun giftBannerFilled(n: Int): String
+    val giftBannerNoIds: String
+    val giftBannerNotFound: String
+    val giftMenuAddCode: String
+    val giftMenuStatus: String
+    val giftMenuBrowser: String
+    val giftMenuReload: String
+    val giftNoIdsToCopy: String
+    val giftBrowserHint: String
 }
 
 internal object AppKo : AppStr {
@@ -482,6 +517,41 @@ internal object AppKo : AppStr {
     override val notiIdleSub = "게임 화면의 컨트롤러로 조작하세요."
     override val notiStop = "⏹ 연타 정지"
     override val notiClose = "✕ 위젯 종료"
+    override val giftTitle = "기프트 코드"
+    override val giftActiveLoading = "활성 코드 확인 중…"
+    override fun giftActiveCount(n: Int) = "활성 코드 ${n}개"
+    override val giftActiveHint = "wosrewards.com에서 자동 확인"
+    override val giftIdListTitle = "플레이어 ID 목록"
+    override fun giftCountCap(n: Int, max: Int) = "$n / ${max}명"
+    override val giftTabSingle = "하나씩 추가"
+    override val giftTabBulk = "여러 줄 붙여넣기"
+    override val giftIdHint = "플레이어 ID"
+    override val giftServerHint = "서버"
+    override val giftNameHint = "이름 (선택)"
+    override val giftAddBtn = "+ 추가"
+    override val giftEmptyList = "등록된 ID가 없어요. 위에서 추가해 주세요."
+    override val giftBulkGuide = "한 줄에 하나: ID, 서버, 이름(선택)"
+    override val giftPasteBtn = "붙여넣기"
+    override val giftApplyBulkBtn = "목록에 반영"
+    override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 쿠폰 받으러 가기 (${n}명)" else "🎁 쿠폰 받으러 가기"
+    override val giftErrId = "플레이어 ID는 숫자 6~10자리예요."
+    override val giftErrServer = "서버 번호는 숫자 1~5자리예요."
+    override val giftErrDup = "이미 등록된 ID예요."
+    override fun giftErrFull(max: Int) = "무료 한도 ${max}명까지 등록할 수 있어요."
+    override fun giftErrLine(row: Int, detail: String) = "${row}번째 줄: $detail"
+    override fun giftSavedBulk(n: Int) = "${n}명을 저장했어요."
+    override val giftClipboardEmpty = "복사된 글이 없어요."
+    override val giftFillBtn = "ID 채우기"
+    override val giftBannerLoading = "페이지를 불러오는 중…"
+    override fun giftBannerFilled(n: Int) = "ID ${n}개를 채웠어요. 아래 Get Rewards를 누르세요."
+    override val giftBannerNoIds = "저장된 ID가 없어요. 설정에서 ID를 추가하면 자동으로 채워져요."
+    override val giftBannerNotFound = "입력칸을 못 찾았어요. '복사' 후 직접 붙여넣어 주세요."
+    override val giftMenuAddCode = "새 쿠폰 등록 (Add Code)"
+    override val giftMenuStatus = "수령 현황 (Task Status)"
+    override val giftMenuBrowser = "외부 브라우저로 열기"
+    override val giftMenuReload = "새로고침"
+    override val giftNoIdsToCopy = "복사할 ID가 없어요."
+    override val giftBrowserHint = "목록을 복사했어요. 브라우저에서 붙여넣어 주세요."
 }
 
 internal object AppEn : AppStr {
@@ -722,6 +792,41 @@ internal object AppEn : AppStr {
     override val notiIdleSub = "Use the controller on the game screen."
     override val notiStop = "⏹ Stop tapping"
     override val notiClose = "✕ Close overlay"
+    override val giftTitle = "Gift codes"
+    override val giftActiveLoading = "Checking active codes…"
+    override fun giftActiveCount(n: Int) = "$n active codes"
+    override val giftActiveHint = "Auto-checked on wosrewards.com"
+    override val giftIdListTitle = "Player ID list"
+    override fun giftCountCap(n: Int, max: Int) = "$n / $max"
+    override val giftTabSingle = "Add one"
+    override val giftTabBulk = "Bulk paste"
+    override val giftIdHint = "Player ID"
+    override val giftServerHint = "State"
+    override val giftNameHint = "Name (optional)"
+    override val giftAddBtn = "+ Add"
+    override val giftEmptyList = "No saved IDs yet. Add one above."
+    override val giftBulkGuide = "One per line: ID, State, Name (optional)"
+    override val giftPasteBtn = "Paste"
+    override val giftApplyBulkBtn = "Save list"
+    override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 Redeem codes ($n)" else "🎁 Redeem codes"
+    override val giftErrId = "Player ID must be 6 to 10 digits."
+    override val giftErrServer = "State number must be 1 to 5 digits."
+    override val giftErrDup = "That ID is already saved."
+    override fun giftErrFull(max: Int) = "You can save up to $max IDs for free."
+    override fun giftErrLine(row: Int, detail: String) = "Row $row: $detail"
+    override fun giftSavedBulk(n: Int) = "Saved $n IDs."
+    override val giftClipboardEmpty = "Clipboard is empty."
+    override val giftFillBtn = "Fill IDs"
+    override val giftBannerLoading = "Loading page…"
+    override fun giftBannerFilled(n: Int) = "Filled $n IDs. Tap Get Rewards below."
+    override val giftBannerNoIds = "No saved IDs yet. Add IDs in settings to auto-fill."
+    override val giftBannerNotFound = "Input box not found. Tap Copy and paste manually."
+    override val giftMenuAddCode = "Add new code"
+    override val giftMenuStatus = "Task status"
+    override val giftMenuBrowser = "Open in browser"
+    override val giftMenuReload = "Reload"
+    override val giftNoIdsToCopy = "No IDs to copy."
+    override val giftBrowserHint = "IDs copied. Paste them in your browser."
 }
 
 internal object AppZh : AppStr {
@@ -962,6 +1067,41 @@ internal object AppZh : AppStr {
     override val notiIdleSub = "请用游戏画面上的控制器操作。"
     override val notiStop = "⏹ 停止连点"
     override val notiClose = "✕ 关闭悬浮窗"
+    override val giftTitle = "兑换码"
+    override val giftActiveLoading = "正在检查有效兑换码…"
+    override fun giftActiveCount(n: Int) = "有效兑换码 ${n} 个"
+    override val giftActiveHint = "在 wosrewards.com 自动获取"
+    override val giftIdListTitle = "玩家 ID 列表"
+    override fun giftCountCap(n: Int, max: Int) = "${n} / ${max}"
+    override val giftTabSingle = "逐个添加"
+    override val giftTabBulk = "批量粘贴"
+    override val giftIdHint = "玩家 ID"
+    override val giftServerHint = "王国"
+    override val giftNameHint = "名称（可选）"
+    override val giftAddBtn = "+ 添加"
+    override val giftEmptyList = "还没有保存的 ID，请在上方添加。"
+    override val giftBulkGuide = "每行一条：ID, 王国, 名称(可选)"
+    override val giftPasteBtn = "粘贴"
+    override val giftApplyBulkBtn = "保存到列表"
+    override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 领取兑换码（${n}人）" else "🎁 领取兑换码"
+    override val giftErrId = "玩家 ID 需为 6~10 位数字。"
+    override val giftErrServer = "王国编号需为 1~5 位数字。"
+    override val giftErrDup = "该 ID 已保存。"
+    override fun giftErrFull(max: Int) = "免费最多可保存 ${max} 个 ID。"
+    override fun giftErrLine(row: Int, detail: String) = "第 ${row} 行：${detail}"
+    override fun giftSavedBulk(n: Int) = "已保存 ${n} 个 ID。"
+    override val giftClipboardEmpty = "剪贴板为空。"
+    override val giftFillBtn = "填入 ID"
+    override val giftBannerLoading = "正在加载页面…"
+    override fun giftBannerFilled(n: Int) = "已填入 ${n} 个 ID，请点击下方 Get Rewards。"
+    override val giftBannerNoIds = "尚未保存 ID，在设置中添加后将自动填入。"
+    override val giftBannerNotFound = "未找到输入框，请点复制后手动粘贴。"
+    override val giftMenuAddCode = "提交新兑换码"
+    override val giftMenuStatus = "领取进度"
+    override val giftMenuBrowser = "在浏览器中打开"
+    override val giftMenuReload = "刷新"
+    override val giftNoIdsToCopy = "没有可复制的 ID。"
+    override val giftBrowserHint = "已复制列表，请在浏览器中粘贴。"
 }
 
 internal object AppZhTw : AppStr {
@@ -1202,4 +1342,39 @@ internal object AppZhTw : AppStr {
     override val notiIdleSub = "請用遊戲畫面上的控制器操作。"
     override val notiStop = "⏹ 停止連點"
     override val notiClose = "✕ 關閉懸浮窗"
+    override val giftTitle = "兌換碼"
+    override val giftActiveLoading = "正在檢查有效兌換碼…"
+    override fun giftActiveCount(n: Int) = "有效兌換碼 ${n} 個"
+    override val giftActiveHint = "在 wosrewards.com 自動獲取"
+    override val giftIdListTitle = "玩家 ID 列表"
+    override fun giftCountCap(n: Int, max: Int) = "${n} / ${max}"
+    override val giftTabSingle = "逐個新增"
+    override val giftTabBulk = "批次貼上"
+    override val giftIdHint = "玩家 ID"
+    override val giftServerHint = "王國"
+    override val giftNameHint = "名稱（可選）"
+    override val giftAddBtn = "+ 新增"
+    override val giftEmptyList = "還沒有儲存的 ID，請在上方新增。"
+    override val giftBulkGuide = "每行一條：ID, 王國, 名稱(可選)"
+    override val giftPasteBtn = "貼上"
+    override val giftApplyBulkBtn = "儲存到列表"
+    override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 領取兌換碼（${n}人）" else "🎁 領取兌換碼"
+    override val giftErrId = "玩家 ID 需為 6~10 位數字。"
+    override val giftErrServer = "王國編號需為 1~5 位數字。"
+    override val giftErrDup = "該 ID 已儲存。"
+    override fun giftErrFull(max: Int) = "免費最多可儲存 ${max} 個 ID。"
+    override fun giftErrLine(row: Int, detail: String) = "第 ${row} 行：${detail}"
+    override fun giftSavedBulk(n: Int) = "已儲存 ${n} 個 ID。"
+    override val giftClipboardEmpty = "剪貼簿為空。"
+    override val giftFillBtn = "填入 ID"
+    override val giftBannerLoading = "正在載入頁面…"
+    override fun giftBannerFilled(n: Int) = "已填入 ${n} 個 ID，請點擊下方 Get Rewards。"
+    override val giftBannerNoIds = "尚未儲存 ID，在設定中新增後將自動填入。"
+    override val giftBannerNotFound = "未找到輸入框，請點複製後手動貼上。"
+    override val giftMenuAddCode = "提交新兌換碼"
+    override val giftMenuStatus = "領取進度"
+    override val giftMenuBrowser = "在瀏覽器中開啟"
+    override val giftMenuReload = "重新整理"
+    override val giftNoIdsToCopy = "沒有可複製的 ID。"
+    override val giftBrowserHint = "已複製列表，請在瀏覽器中貼上。"
 }

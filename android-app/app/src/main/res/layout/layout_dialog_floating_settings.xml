@@ -34,7 +34,7 @@
             android:tint="#94A3B8" />
     </LinearLayout>
 
-    <!-- 상단 2탭 전환 막대 (연타 설정 | 집결 · 관리) -->
+    <!-- 상단 3탭 전환 막대 (연타 | 집결 | 쿠폰) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -50,22 +50,40 @@
             android:layout_height="32dp"
             android:layout_weight="1"
             android:background="@drawable/bg_chip_selected"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="1"
             android:text="@string/fs_tab_click"
             android:textColor="#FFFFFF"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnTabRally"
             android:layout_width="0dp"
             android:layout_height="32dp"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="3dp"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="1"
             android:text="@string/fs_tab_rally"
             android:textColor="#94A3B8"
-            android:textSize="12.5sp"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnTabGift"
+            android:layout_width="0dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="3dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/fs_tab_gift"
+            android:textColor="#94A3B8"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -792,5 +810,13 @@
                 android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- 탭 3: 기프트 코드 (플레이어 ID 관리 + wosrewards 자동 채우기) -->
+    <LinearLayout
+        android:id="@+id/panelTabGift"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone" />
 
 </com.sejun.autoclicker.RallyDragLayout>

@@ -49,8 +49,9 @@
     <string name="am_emergency">🛑 立即停止連點</string>
     <string name="am_open_panel">開啟集結面板</string>
     <string name="fs_popup_title">AutoClicker 設定</string>
-    <string name="fs_tab_click">⚡ 連點設定</string>
-    <string name="fs_tab_rally">🚩 集結 · 管理</string>
+    <string name="fs_tab_click">⚡ 連點</string>
+    <string name="fs_tab_rally">🚩 集結</string>
+    <string name="fs_tab_gift">🎁 兌換碼</string>
     <string name="fs_title">連點設定</string>
     <string name="fs_interval">點擊間隔</string>
     <string name="fs_sec">秒</string>

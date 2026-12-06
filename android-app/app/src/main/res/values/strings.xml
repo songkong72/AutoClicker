@@ -75,8 +75,9 @@
     <string name="am_emergency">🛑 치료 연타 즉시 정지</string>
     <string name="am_open_panel">집결 화면 열기</string>
     <string name="fs_popup_title">오토클리커 설정</string>
-    <string name="fs_tab_click">⚡ 연타 설정</string>
-    <string name="fs_tab_rally">🚩 집결 · 관리</string>
+    <string name="fs_tab_click">⚡ 연타</string>
+    <string name="fs_tab_rally">🚩 집결</string>
+    <string name="fs_tab_gift">🎁 쿠폰</string>
     <string name="fs_title">연타 세부 설정</string>
     <string name="fs_interval">클릭 주기</string>
     <string name="fs_sec">초</string>

@@ -56,6 +56,13 @@
             android:exported="false"
             android:theme="@style/Theme.AutoClicker" />
 
+        <!-- 앱 안의 기프트 코드 자동 채우기 창(wosrewards.com) -->
+        <activity
+            android:name=".GiftCodeActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/Theme.AutoClicker.Dark" />
+
         <!-- 접근성 서비스: 루팅 없는 자동 탭 & TYPE_ACCESSIBILITY_OVERLAY 조준점 일체형 엔진 -->
         <service
             android:name=".AutoClickService"

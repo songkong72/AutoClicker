@@ -49,8 +49,9 @@
     <string name="am_emergency">🛑 Stop tapping now</string>
     <string name="am_open_panel">Open rally panel</string>
     <string name="fs_popup_title">AutoClicker settings</string>
-    <string name="fs_tab_click">⚡ Auto-tap</string>
-    <string name="fs_tab_rally">🚩 Rally · Manage</string>
+    <string name="fs_tab_click">⚡ Tap</string>
+    <string name="fs_tab_rally">🚩 Rally</string>
+    <string name="fs_tab_gift">🎁 Codes</string>
     <string name="fs_title">Auto-tap settings</string>
     <string name="fs_interval">Tap interval</string>
     <string name="fs_sec">s</string>

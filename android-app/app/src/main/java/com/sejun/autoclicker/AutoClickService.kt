@@ -1189,11 +1189,13 @@ class AutoClickService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         }
         this.settingsDialogParams = params
 
         // 창을 끌어서 옮긴다. 가운데 기준 위치라 화면 밖으로 나가지 않게 양쪽 한도를 둔다.
-        (view as? RallyDragLayout)?.let { drag ->
+        val dragLayout = view as? RallyDragLayout
+        dragLayout?.let { drag ->
             var sx = 0; var sy = 0
             drag.onDragStart = { sx = params.x; sy = params.y }
             drag.onDragMove = { dx, dy ->
@@ -1207,25 +1209,48 @@ class AutoClickService : AccessibilityService() {
         val btnClose = view.findViewById<ImageButton>(R.id.btnDialogClose)
         val btnTabClick = view.findViewById<TextView>(R.id.btnTabClick)
         val btnTabRally = view.findViewById<TextView>(R.id.btnTabRally)
+        val btnTabGift = view.findViewById<TextView>(R.id.btnTabGift)
         val panelTabClick = view.findViewById<View>(R.id.panelTabClick)
         val panelTabRally = view.findViewById<View>(R.id.panelTabRally)
+        val panelTabGift = view.findViewById<LinearLayout>(R.id.panelTabGift)
         val btnSave = view.findViewById<Button>(R.id.btnDialogSave)
         val etInterval = view.findViewById<EditText>(R.id.dialogEtInterval)
 
-        fun switchPopupTab(rallyTab: Boolean) {
-            panelTabClick.visibility = if (rallyTab) View.GONE else View.VISIBLE
-            panelTabRally.visibility = if (rallyTab) View.VISIBLE else View.GONE
-            btnTabClick.setBackgroundResource(if (rallyTab) 0 else R.drawable.bg_chip_selected)
-            btnTabClick.setTextColor(Color.parseColor(if (rallyTab) "#94A3B8" else "#FFFFFF"))
-            btnTabRally.setBackgroundResource(if (rallyTab) R.drawable.bg_chip_selected else 0)
-            btnTabRally.setTextColor(Color.parseColor(if (rallyTab) "#FFFFFF" else "#94A3B8"))
-            if (rallyTab) {
+        val giftTabBinder = GiftCodeTabBinder(
+            context = this,
+            container = panelTabGift,
+            defaultServerProvider = { hub.group()?.server.orEmpty() },
+            vibrate = { vibrate(it) },
+            toast = { showToast(it) },
+            onOpenWeb = {
+                applyOverlayAlpha(currentOverlayAlpha)
+                hideSettingsDialog()
+                GiftCodeActivity.open(this)
+            },
+        ).also { it.bind() }
+
+        fun switchPopupTab(tabIndex: Int) {
+            panelTabClick.visibility = if (tabIndex == 0) View.VISIBLE else View.GONE
+            panelTabRally.visibility = if (tabIndex == 1) View.VISIBLE else View.GONE
+            panelTabGift.visibility = if (tabIndex == 2) View.VISIBLE else View.GONE
+            val tabs = listOf(btnTabClick, btnTabRally, btnTabGift)
+            tabs.forEachIndexed { idx, btn ->
+                val on = idx == tabIndex
+                btn.setBackgroundResource(if (on) R.drawable.bg_chip_selected else 0)
+                btn.setTextColor(Color.parseColor(if (on) "#FFFFFF" else "#94A3B8"))
+            }
+            dragLayout?.scrollArea = if (tabIndex == 2) giftTabBinder.listScrollView else null
+            dragLayout?.visibleListHeight = if (tabIndex == 2) ({ dpToPx(148) }) else null
+            if (tabIndex == 1) {
                 hub.verifyServerAdmin()
                 refreshSettingsRallyTab()
+            } else if (tabIndex == 2) {
+                giftTabBinder.onTabShown()
             }
         }
-        btnTabClick.setOnClickListener { vibrate(15); switchPopupTab(false) }
-        btnTabRally.setOnClickListener { vibrate(15); switchPopupTab(true) }
+        btnTabClick.setOnClickListener { vibrate(15); switchPopupTab(0) }
+        btnTabRally.setOnClickListener { vibrate(15); switchPopupTab(1) }
+        btnTabGift.setOnClickListener { vibrate(15); switchPopupTab(2) }
         bindSettingsRallyTab(view)
 
         val chip100 = view.findViewById<TextView>(R.id.dialogChip100)
