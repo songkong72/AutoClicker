@@ -12,12 +12,20 @@ internal data class GiftBulkResult(
     val error: String?,
 )
 
+internal data class GiftMergeResult(
+    val accounts: List<GiftCodeAccount>,
+    val added: Int,
+    val skippedDup: Int,
+    val error: String?,
+)
+
 /**
  * 기프트 코드 플레이어 ID 목록의 규칙·저장 형식·wosrewards.com 연동 도우미.
  * 안드로이드 클래스를 쓰지 않아 단위 테스트가 가능하다.
  */
 internal object GiftCodeAccounts {
     const val PREF_KEY = "gift_code_accounts"
+    const val PREF_LAST_SERVER = "gift_code_last_server"
     const val MAX_ACCOUNTS = 50
     const val MAX_NAME = 24
     const val HOST = "wosrewards.com"
@@ -46,6 +54,19 @@ internal object GiftCodeAccounts {
     fun isValidId(raw: String?): Boolean = ID_REGEX.matches(raw?.trim().orEmpty())
 
     fun isValidServer(raw: String?): Boolean = SERVER_REGEX.matches(raw?.trim().orEmpty())
+
+    /**
+     * 서버 입력칸 기본값 우선순위:
+     * 1. 마지막으로 저장한 서버 번호([lastSaved])
+     * 2. 저장된 목록의 마지막 항목 서버 번호
+     * 3. 아직 한 번도 저장한 적이 없으면 소속 서버 번호([groupServer])
+     */
+    fun defaultServer(lastSaved: String?, accounts: List<GiftCodeAccount>, groupServer: String?): String = when {
+        isValidServer(lastSaved) -> lastSaved!!.trim()
+        isValidServer(accounts.lastOrNull()?.server) -> accounts.last().server.trim()
+        isValidServer(groupServer) -> groupServer!!.trim()
+        else -> ""
+    }
 
     /** 한 건 추가할 때의 검사. 문제가 없으면 null, 있으면 사용자에게 보여 줄 안내 글. */
     fun validateAdd(rawId: String?, rawServer: String?, existing: List<GiftCodeAccount>): String? {
@@ -78,8 +99,8 @@ internal object GiftCodeAccounts {
 
     /**
      * 여러 줄 붙여넣기 파싱:
-     * - 쉼표/탭 구분: `184290312, 2000, 본캐` 또는 `184290312, 2000`
-     * - 공백 구분 또는 ID만 적은 줄: 서버가 비어 있으면 [defaultServer]를 채운다.
+     * - 쉼표/탭/슬래시/세로줄 구분: `184290312, 2000, 본캐` / `184290312 / 2000 / 본캐`
+     * - 공백 구분 또는 ID만 적은 줄: `184290312 2000 본캐`, 서버가 비어 있으면 [defaultServer]를 채운다.
      * - 빈 줄과 중복 ID는 건너뛰고, 최대 [MAX_ACCOUNTS]개까지만 받는다.
      */
     fun parseBulk(text: String?, defaultServer: String = ""): GiftBulkResult {
@@ -92,8 +113,8 @@ internal object GiftCodeAccounts {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             val rowNo = idx + 1
-            val parts = if (line.contains(',') || line.contains('\t')) {
-                line.split(Regex("[,\\t]")).map { it.trim() }
+            val parts = if (line.contains(',') || line.contains('\t') || line.contains('/') || line.contains('|')) {
+                line.split(Regex("[,\\t/|]")).map { it.trim() }
             } else {
                 line.split(Regex("\\s+")).map { it.trim() }
             }
@@ -111,6 +132,37 @@ internal object GiftCodeAccounts {
             out.add(GiftCodeAccount(id, rawServer, name))
         }
         return GiftBulkResult(out, null)
+    }
+
+    /**
+     * 클립보드의 한 줄 또는 여러 줄(`플레이어ID 서버 이름`)을 기존 목록에 일괄 추가한다.
+     * 이미 있는 ID는 건너뛰고, 최대 [MAX_ACCOUNTS]개 한도를 지킨다.
+     */
+    fun mergeBulk(
+        existing: List<GiftCodeAccount>,
+        text: String?,
+        defaultServer: String = "",
+    ): GiftMergeResult {
+        val parsed = parseBulk(text, defaultServer)
+        if (parsed.error != null) return GiftMergeResult(existing, 0, 0, parsed.error)
+        if (parsed.accounts.isEmpty()) return GiftMergeResult(existing, 0, 0, T.a.giftClipboardEmpty)
+        val out = ArrayList(existing)
+        val seen = existing.map { it.playerId }.toHashSet()
+        var added = 0
+        var skipped = 0
+        for (item in parsed.accounts) {
+            if (!seen.add(item.playerId)) {
+                skipped++
+                continue
+            }
+            if (out.size >= MAX_ACCOUNTS) break
+            out.add(item)
+            added++
+        }
+        if (added == 0 && skipped == 0 && existing.size >= MAX_ACCOUNTS) {
+            return GiftMergeResult(existing, 0, 0, T.a.giftErrFull(MAX_ACCOUNTS))
+        }
+        return GiftMergeResult(out, added, skipped, null)
     }
 
     /** wosrewards.com 입력칸(#paragraph)에 바로 넣을 수 있는 문자열. */

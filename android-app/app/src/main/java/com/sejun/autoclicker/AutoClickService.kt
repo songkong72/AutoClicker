@@ -1225,7 +1225,14 @@ class AutoClickService : AccessibilityService() {
             onOpenWeb = {
                 applyOverlayAlpha(currentOverlayAlpha)
                 hideSettingsDialog()
-                GiftCodeActivity.open(this)
+                mainHandler.post {
+                    try {
+                        GiftCodeActivity.open(this)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "기프트 코드 창 열기 실패", t)
+                        showToast(T.a.giftWebFallback(t.javaClass.simpleName))
+                    }
+                }
             },
         ).also { it.bind() }
 

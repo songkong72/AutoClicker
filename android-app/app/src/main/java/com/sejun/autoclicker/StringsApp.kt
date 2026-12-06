@@ -277,6 +277,10 @@ internal interface AppStr {
     val giftMenuReload: String
     val giftNoIdsToCopy: String
     val giftBrowserHint: String
+    val giftQuickPasteBtn: String
+    fun giftAddedBulk(added: Int, skipped: Int): String
+    val giftAllDup: String
+    fun giftWebFallback(err: String): String
 }
 
 internal object AppKo : AppStr {
@@ -530,7 +534,7 @@ internal object AppKo : AppStr {
     override val giftNameHint = "이름 (선택)"
     override val giftAddBtn = "+ 추가"
     override val giftEmptyList = "등록된 ID가 없어요. 위에서 추가해 주세요."
-    override val giftBulkGuide = "한 줄에 하나: ID, 서버, 이름(선택)"
+    override val giftBulkGuide = "한 줄에 하나: ID 서버 이름 (띄어쓰기·쉼표 모두 가능)"
     override val giftPasteBtn = "붙여넣기"
     override val giftApplyBulkBtn = "목록에 반영"
     override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 쿠폰 받으러 가기 (${n}명)" else "🎁 쿠폰 받으러 가기"
@@ -552,6 +556,11 @@ internal object AppKo : AppStr {
     override val giftMenuReload = "새로고침"
     override val giftNoIdsToCopy = "복사할 ID가 없어요."
     override val giftBrowserHint = "목록을 복사했어요. 브라우저에서 붙여넣어 주세요."
+    override val giftQuickPasteBtn = "📋 일괄 붙여넣기"
+    override fun giftAddedBulk(added: Int, skipped: Int) =
+        if (skipped > 0) "${added}명 추가 (중복 ${skipped}명 건너뜀)" else "${added}명을 추가했어요."
+    override val giftAllDup = "이미 모두 등록된 ID예요."
+    override fun giftWebFallback(err: String) = "앱 안 화면을 열지 못했어요 ($err). 아래 버튼으로 브라우저에서 바로 열어 주세요."
 }
 
 internal object AppEn : AppStr {
@@ -805,7 +814,7 @@ internal object AppEn : AppStr {
     override val giftNameHint = "Name (optional)"
     override val giftAddBtn = "+ Add"
     override val giftEmptyList = "No saved IDs yet. Add one above."
-    override val giftBulkGuide = "One per line: ID, State, Name (optional)"
+    override val giftBulkGuide = "One per line: ID State Name (space or comma)"
     override val giftPasteBtn = "Paste"
     override val giftApplyBulkBtn = "Save list"
     override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 Redeem codes ($n)" else "🎁 Redeem codes"
@@ -827,6 +836,11 @@ internal object AppEn : AppStr {
     override val giftMenuReload = "Reload"
     override val giftNoIdsToCopy = "No IDs to copy."
     override val giftBrowserHint = "IDs copied. Paste them in your browser."
+    override val giftQuickPasteBtn = "📋 Paste"
+    override fun giftAddedBulk(added: Int, skipped: Int) =
+        if (skipped > 0) "Added $added ($skipped duplicate skipped)" else "Added $added IDs."
+    override val giftAllDup = "All IDs are already saved."
+    override fun giftWebFallback(err: String) = "Could not open in-app page ($err). Tap below to open in browser."
 }
 
 internal object AppZh : AppStr {
@@ -1080,7 +1094,7 @@ internal object AppZh : AppStr {
     override val giftNameHint = "名称（可选）"
     override val giftAddBtn = "+ 添加"
     override val giftEmptyList = "还没有保存的 ID，请在上方添加。"
-    override val giftBulkGuide = "每行一条：ID, 王国, 名称(可选)"
+    override val giftBulkGuide = "每行一条：ID 王国 名称（空格或逗号均可）"
     override val giftPasteBtn = "粘贴"
     override val giftApplyBulkBtn = "保存到列表"
     override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 领取兑换码（${n}人）" else "🎁 领取兑换码"
@@ -1102,6 +1116,11 @@ internal object AppZh : AppStr {
     override val giftMenuReload = "刷新"
     override val giftNoIdsToCopy = "没有可复制的 ID。"
     override val giftBrowserHint = "已复制列表，请在浏览器中粘贴。"
+    override val giftQuickPasteBtn = "📋 一键粘贴"
+    override fun giftAddedBulk(added: Int, skipped: Int) =
+        if (skipped > 0) "已添加 ${added} 个（跳过重复 ${skipped} 个）" else "已添加 ${added} 个 ID。"
+    override val giftAllDup = "这些 ID 都已保存。"
+    override fun giftWebFallback(err: String) = "无法打开应用内页面（${err}），请点下方按钮在浏览器中打开。"
 }
 
 internal object AppZhTw : AppStr {
@@ -1355,7 +1374,7 @@ internal object AppZhTw : AppStr {
     override val giftNameHint = "名稱（可選）"
     override val giftAddBtn = "+ 新增"
     override val giftEmptyList = "還沒有儲存的 ID，請在上方新增。"
-    override val giftBulkGuide = "每行一條：ID, 王國, 名稱(可選)"
+    override val giftBulkGuide = "每行一條：ID 王國 名稱（空格或逗號均可）"
     override val giftPasteBtn = "貼上"
     override val giftApplyBulkBtn = "儲存到列表"
     override fun giftOpenWeb(n: Int) = if (n > 0) "🎁 領取兌換碼（${n}人）" else "🎁 領取兌換碼"
@@ -1377,4 +1396,9 @@ internal object AppZhTw : AppStr {
     override val giftMenuReload = "重新整理"
     override val giftNoIdsToCopy = "沒有可複製的 ID。"
     override val giftBrowserHint = "已複製列表，請在瀏覽器中貼上。"
+    override val giftQuickPasteBtn = "📋 一鍵貼上"
+    override fun giftAddedBulk(added: Int, skipped: Int) =
+        if (skipped > 0) "已新增 ${added} 個（跳過重複 ${skipped} 個）" else "已新增 ${added} 個 ID。"
+    override val giftAllDup = "這些 ID 都已儲存。"
+    override fun giftWebFallback(err: String) = "無法開啟應用程式內頁面（${err}），請點下方按鈕在瀏覽器中開啟。"
 }

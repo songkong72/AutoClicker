@@ -135,7 +135,7 @@ internal class GiftCodeTabBinder(
         val row1 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         etId = darkInput(T.a.giftIdHint, InputType.TYPE_CLASS_NUMBER, 10)
         etServer = darkInput(T.a.giftServerHint, InputType.TYPE_CLASS_NUMBER, 5).apply {
-            val def = defaultServerProvider().trim()
+            val def = preferredServer()
             if (def.isNotEmpty()) setText(def)
         }
         row1.addView(etId, LinearLayout.LayoutParams(0, px(34), 6.5f))
@@ -156,6 +156,14 @@ internal class GiftCodeTabBinder(
         row2.addView(etName, LinearLayout.LayoutParams(0, px(34), 1f))
         row2.addView(btnAdd, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(34)).apply { marginStart = px(6) })
         inputCard.addView(row2, lp(top = 6))
+
+        // 클립보드에서 '플레이어ID 서버 이름'(1줄 또는 여러 줄)을 원터치로 일괄 추가
+        val btnQuickPaste = label(T.a.giftQuickPasteBtn, 11.5f, "#38BDF8", bold = true).apply {
+            gravity = Gravity.CENTER
+            background = box("#0B1220", 8, "#334155")
+            setOnClickListener { onQuickPaste() }
+        }
+        inputCard.addView(btnQuickPaste, lp(ViewGroup.LayoutParams.MATCH_PARENT, px(32), top = 6))
 
         tvSingleErr = label("", 11.5f, "#F87171").apply { visibility = View.GONE }
         inputCard.addView(tvSingleErr, lp(top = 5))
@@ -180,7 +188,7 @@ internal class GiftCodeTabBinder(
             background = box("#0B1220", 10, "#334155")
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#64748B"))
-            hint = "184290312, 2000, Main"
+            hint = "184290312 2000 Main"
             textSize = 12f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.TOP or Gravity.START
@@ -225,12 +233,24 @@ internal class GiftCodeTabBinder(
         renderList()
     }
 
+    /** 마지막 저장 서버 → 목록 마지막 서버 → 소속 서버 순으로 기본 서버 번호를 돌려준다. */
+    private fun preferredServer(): String = GiftCodeAccounts.defaultServer(
+        lastSaved = prefs().getString(GiftCodeAccounts.PREF_LAST_SERVER, null),
+        accounts = accounts,
+        groupServer = defaultServerProvider(),
+    )
+
+    private fun readClipboard(): String {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        return cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+    }
+
     /** 쿠폰 탭이 보일 때마다 최신 목록·기본 서버·활성 코드 미리보기를 맞춘다. */
     fun onTabShown() {
         accounts = GiftCodeAccounts.decode(prefs().getString(GiftCodeAccounts.PREF_KEY, null))
-        if (etServer.text.isNullOrBlank()) {
-            val def = defaultServerProvider().trim()
-            if (def.isNotEmpty()) etServer.setText(def)
+        val def = preferredServer()
+        if (def.isNotEmpty() && (etServer.text.isNullOrBlank() || etServer.text.toString() == defaultServerProvider().trim())) {
+            etServer.setText(def)
         }
         renderList()
         if (!activeCodesFetched) {
@@ -286,18 +306,28 @@ internal class GiftCodeTabBinder(
         }
     }
 
-    private fun saveAccounts(next: List<GiftCodeAccount>) {
+    private fun saveAccounts(next: List<GiftCodeAccount>, lastServer: String? = null) {
         accounts = next
-        prefs().edit().putString(GiftCodeAccounts.PREF_KEY, GiftCodeAccounts.encode(next)).apply()
+        val editor = prefs().edit().putString(GiftCodeAccounts.PREF_KEY, GiftCodeAccounts.encode(next))
+        val serverToRemember = lastServer?.trim().takeIf { GiftCodeAccounts.isValidServer(it) }
+            ?: next.lastOrNull()?.server?.takeIf { GiftCodeAccounts.isValidServer(it) }
+        if (serverToRemember != null) {
+            editor.putString(GiftCodeAccounts.PREF_LAST_SERVER, serverToRemember)
+            if (etServer.text?.toString()?.trim() != serverToRemember) {
+                etServer.setText(serverToRemember)
+            }
+        }
+        editor.apply()
         renderList()
     }
 
     private fun onAddSingle() {
         vibrate(20)
+        val enteredServer = etServer.text?.toString()?.trim().orEmpty()
         val (next, err) = GiftCodeAccounts.add(
             accounts,
             etId.text?.toString(),
-            etServer.text?.toString(),
+            enteredServer,
             etName.text?.toString(),
         )
         if (err != null) {
@@ -308,13 +338,36 @@ internal class GiftCodeTabBinder(
         tvSingleErr.visibility = View.GONE
         etId.setText("")
         etName.setText("")
-        saveAccounts(next)
+        saveAccounts(next, lastServer = enteredServer)
+    }
+
+    /** 클립보드에서 '플레이어ID 서버 이름'(1줄·여러 줄)을 바로 읽어 기존 목록에 합친다. */
+    private fun onQuickPaste() {
+        vibrate(20)
+        val clip = readClipboard()
+        if (clip.isEmpty()) {
+            toast(T.a.giftClipboardEmpty)
+            return
+        }
+        val fallback = etServer.text?.toString()?.trim().takeIf { GiftCodeAccounts.isValidServer(it) } ?: preferredServer()
+        val res = GiftCodeAccounts.mergeBulk(accounts, clip, fallback)
+        if (res.error != null) {
+            tvSingleErr.text = res.error
+            tvSingleErr.visibility = View.VISIBLE
+            return
+        }
+        tvSingleErr.visibility = View.GONE
+        if (res.added == 0) {
+            toast(T.a.giftAllDup)
+            return
+        }
+        saveAccounts(res.accounts, lastServer = res.accounts.lastOrNull()?.server)
+        toast(T.a.giftAddedBulk(res.added, res.skippedDup))
     }
 
     private fun pasteIntoBulk() {
         vibrate(15)
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+        val clip = readClipboard()
         if (clip.isEmpty()) {
             toast(T.a.giftClipboardEmpty)
             return
@@ -325,14 +378,14 @@ internal class GiftCodeTabBinder(
     }
 
     private fun applyBulk(switchToList: Boolean): Boolean {
-        val parsed = GiftCodeAccounts.parseBulk(etBulk.text?.toString(), defaultServerProvider())
+        val parsed = GiftCodeAccounts.parseBulk(etBulk.text?.toString(), preferredServer())
         if (parsed.error != null) {
             tvBulkErr.text = parsed.error
             tvBulkErr.visibility = View.VISIBLE
             return false
         }
         tvBulkErr.visibility = View.GONE
-        saveAccounts(parsed.accounts)
+        saveAccounts(parsed.accounts, lastServer = parsed.accounts.lastOrNull()?.server)
         if (switchToList) {
             setBulkMode(false)
             toast(T.a.giftSavedBulk(parsed.accounts.size))

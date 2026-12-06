@@ -146,4 +146,34 @@ class GiftCodeAccountsTest {
         assertTrue(js.contains("dispatchEvent(new Event('input'"))
         assertTrue(js.contains("color-theme"))
     }
+
+    @Test fun `기본 서버 번호는 마지막 저장 번호를 최우선으로 쓰고 없으면 소속 서버를 쓴다`() {
+        val list = listOf(GiftCodeAccount("184290312", "3982", "본캐"))
+        // 1순위: 마지막 저장 번호
+        assertEquals("4001", GiftCodeAccounts.defaultServer("4001", list, "1121"))
+        // 2순위: 목록 마지막 항목 서버
+        assertEquals("3982", GiftCodeAccounts.defaultServer(null, list, "1121"))
+        // 3순위: 처음엔 소속 서버
+        assertEquals("1121", GiftCodeAccounts.defaultServer(null, emptyList(), "1121"))
+        // 모두 없으면 빈 값
+        assertEquals("", GiftCodeAccounts.defaultServer("", emptyList(), ""))
+    }
+
+    @Test fun `일괄 붙여넣기 합치기는 기존 목록을 유지하고 중복을 건너뛰며 슬래시와 공백을 모두 받는다`() {
+        val existing = listOf(GiftCodeAccount("184290312", "3982", "본캐"))
+        val pasted = """
+            184290312 3982 본캐
+            209114582 3982 부캐1
+            331048219 / 3982 / 연맹원A
+            441122334 | 3983 | 연맹원B
+        """.trimIndent()
+        val res = GiftCodeAccounts.mergeBulk(existing, pasted, defaultServer = "3982")
+        assertNull(res.error)
+        assertEquals(3, res.added)
+        assertEquals(1, res.skippedDup)
+        assertEquals(4, res.accounts.size)
+        assertEquals(GiftCodeAccount("209114582", "3982", "부캐1"), res.accounts[1])
+        assertEquals(GiftCodeAccount("331048219", "3982", "연맹원A"), res.accounts[2])
+        assertEquals(GiftCodeAccount("441122334", "3983", "연맹원B"), res.accounts[3])
+    }
 }

@@ -27,8 +27,8 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
-    <!-- 기프트 코드 창 전용 어두운 테마(흰색 깜빡임 방지) -->
-    <style name="Theme.AutoClicker.Dark" parent="Theme.Material3.Dark.NoActionBar">
+    <!-- 기프트 코드 창 전용 어두운 테마(일반 Activity와 완벽 호환 + 흰색 깜빡임 방지) -->
+    <style name="Theme.AutoClicker.Dark" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">#0F172A</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">#0F172A</item>

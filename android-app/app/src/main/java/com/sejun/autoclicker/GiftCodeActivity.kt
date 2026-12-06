@@ -12,14 +12,18 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
@@ -33,6 +37,7 @@ import java.net.URL
  */
 class GiftCodeActivity : Activity() {
     companion object {
+        private const val TAG = "GiftCodeActivity"
         private const val CACHE_TTL_MS = 10 * 60 * 1000L
         @Volatile private var cachedCodes: List<String> = emptyList()
         @Volatile private var cachedAtMs: Long = 0L
@@ -81,8 +86,9 @@ class GiftCodeActivity : Activity() {
         }
     }
 
-    private lateinit var web: WebView
+    private var web: WebView? = null
     private lateinit var banner: TextView
+    private lateinit var webHost: FrameLayout
     private val handler = Handler(Looper.getMainLooper())
     private var accounts: List<GiftCodeAccount> = emptyList()
     private var fillAttemptSeq = 0
@@ -110,23 +116,8 @@ class GiftCodeActivity : Activity() {
         T.use(this)
         reloadAccounts()
 
-        // 흰색 깜빡임 없이 상태바·네비게이션바까지 어두운 색으로 통일
         val darkBar = Color.parseColor("#0F172A")
         val darkWeb = Color.parseColor("#0B1220")
-        @Suppress("DEPRECATION")
-        window.statusBarColor = darkBar
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = darkBar
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.setSystemBarsAppearance(
-                0,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -210,47 +201,134 @@ class GiftCodeActivity : Activity() {
         }
         root.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // 어두운 WebView (wosrewards.com + reCAPTCHA 지원)
-        web = WebView(this).apply {
-            setBackgroundColor(darkWeb)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            @Suppress("DEPRECATION")
-            settings.databaseEnabled = true
-            settings.javaScriptCanOpenWindowsAutomatically = true
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val target = request.url?.toString() ?: return false
-                    if (GiftCodeAccounts.isWosRewardsUrl(target)) return false
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, request.url))
-                    } catch (_: Exception) { }
-                    return true
-                }
+        // WebView 컨테이너를 먼저 붙이고 setContentView를 끝낸 뒤 WebView와 시스템바 색을 안전하게 초기화한다
+        webHost = FrameLayout(this).apply { setBackgroundColor(darkWeb) }
+        root.addView(webHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
 
-                override fun onPageFinished(view: WebView, url: String?) {
-                    super.onPageFinished(view, url)
-                    view.evaluateJavascript(GiftCodeAccounts.buildDarkThemeScript(), null)
-                    if (GiftCodeAccounts.isHomePage(url)) {
-                        reloadAccounts()
-                        if (accounts.isEmpty()) {
-                            setBanner(T.a.giftBannerNoIds, "#1E293B", "#94A3B8")
+        root.post {
+            try {
+                @Suppress("DEPRECATION")
+                window.statusBarColor = darkBar
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = darkBar
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    window.insetsController?.setSystemBarsAppearance(
+                        0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "시스템 바 어두운 테마 적용 건너뜀", t)
+            }
+        }
+
+        mountWebView(darkWeb)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun mountWebView(darkWeb: Int) {
+        try {
+            val wv = WebView(this).apply {
+                setBackgroundColor(darkWeb)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                @Suppress("DEPRECATION")
+                settings.databaseEnabled = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val uri = request?.url ?: return false
+                        val target = uri.toString()
+                        if (GiftCodeAccounts.isWosRewardsUrl(target)) return false
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) { }
+                        return true
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        if (isFinishing || isDestroyed) return
+                        try {
+                            view?.evaluateJavascript(GiftCodeAccounts.buildDarkThemeScript(), null)
+                        } catch (_: Throwable) { }
+                        if (GiftCodeAccounts.isHomePage(url)) {
+                            reloadAccounts()
+                            if (accounts.isEmpty()) {
+                                setBanner(T.a.giftBannerNoIds, "#1E293B", "#94A3B8")
+                            } else {
+                                runAutoFill(allowRetry = true, notifyToast = false)
+                            }
                         } else {
-                            runAutoFill(allowRetry = true, notifyToast = false)
+                            banner.visibility = View.GONE
                         }
-                    } else {
-                        banner.visibility = View.GONE
+                    }
+
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        Log.w(TAG, "WebView 렌더러 종료됨")
+                        destroyWebView()
+                        showWebFallback("WebView renderer stopped")
+                        return true
                     }
                 }
             }
-            loadUrl(localeUrl())
+            try {
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+            } catch (t: Throwable) {
+                Log.w(TAG, "CookieManager 설정 건너뜀", t)
+            }
+            webHost.removeAllViews()
+            webHost.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            web = wv
+            wv.loadUrl(localeUrl())
+        } catch (t: Throwable) {
+            Log.e(TAG, "WebView 초기화 실패", t)
+            showWebFallback(t.message?.take(48) ?: t.javaClass.simpleName)
         }
-        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+    }
+
+    /** 기기 WebView가 열리지 않는 예외 상황에서도 앱이 죽지 않고 외부 브라우저로 바로 이어가게 한다. */
+    private fun showWebFallback(reason: String) {
+        setBanner(T.a.giftWebFallback(reason), "#451A03", "#FCD34D")
+        webHost.removeAllViews()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        box.addView(TextView(this).apply {
+            text = T.a.giftWebFallback(reason)
+            textSize = 14f
+            setTextColor(Color.parseColor("#E2E8F0"))
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        box.addView(TextView(this).apply {
+            text = T.a.giftMenuBrowser
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = pillBg("#10B981", 12)
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            setOnClickListener { openExternalBrowser() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(18) })
+        webHost.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun openExternalBrowser() {
+        reloadAccounts()
+        if (accounts.isNotEmpty()) {
+            TextShare.copy(this, T.a.giftTitle, GiftCodeAccounts.formatLines(accounts))
+            Toast.makeText(this, T.a.giftBrowserHint, Toast.LENGTH_LONG).show()
+        }
+        val target = web?.url?.takeIf { GiftCodeAccounts.isWosRewardsUrl(it) } ?: localeUrl()
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) } catch (_: Exception) { }
     }
 
     private fun setBanner(text: String, bgHex: String, fgHex: String) {
@@ -261,24 +339,30 @@ class GiftCodeActivity : Activity() {
     }
 
     private fun runAutoFill(allowRetry: Boolean, notifyToast: Boolean) {
+        val wv = web ?: return
         val lines = GiftCodeAccounts.formatLines(accounts)
         val count = accounts.size
         val seq = ++fillAttemptSeq
-        web.evaluateJavascript(GiftCodeAccounts.buildAutoFillScript(lines)) { raw ->
-            if (isFinishing || isDestroyed || seq != fillAttemptSeq) return@evaluateJavascript
-            val ok = raw?.contains("ok") == true
-            if (ok) {
-                setBanner("✓ " + T.a.giftBannerFilled(count), "#064E3B", "#6EE7B7")
-                if (notifyToast) Toast.makeText(this, T.a.giftBannerFilled(count), Toast.LENGTH_SHORT).show()
-            } else if (allowRetry) {
-                handler.postDelayed({
-                    if (!isFinishing && !isDestroyed && seq == fillAttemptSeq) {
-                        runAutoFill(allowRetry = false, notifyToast = notifyToast)
-                    }
-                }, 400L)
-            } else {
-                setBanner(T.a.giftBannerNotFound, "#451A03", "#FCD34D")
+        try {
+            wv.evaluateJavascript(GiftCodeAccounts.buildAutoFillScript(lines)) { raw ->
+                if (isFinishing || isDestroyed || seq != fillAttemptSeq) return@evaluateJavascript
+                val ok = raw?.contains("ok") == true
+                if (ok) {
+                    setBanner("✓ " + T.a.giftBannerFilled(count), "#064E3B", "#6EE7B7")
+                    if (notifyToast) Toast.makeText(this, T.a.giftBannerFilled(count), Toast.LENGTH_SHORT).show()
+                } else if (allowRetry) {
+                    handler.postDelayed({
+                        if (!isFinishing && !isDestroyed && seq == fillAttemptSeq) {
+                            runAutoFill(allowRetry = false, notifyToast = notifyToast)
+                        }
+                    }, 400L)
+                } else {
+                    setBanner(T.a.giftBannerNotFound, "#451A03", "#FCD34D")
+                }
             }
+        } catch (t: Throwable) {
+            Log.w(TAG, "자동 채우기 스크립트 실행 실패", t)
+            setBanner(T.a.giftBannerNotFound, "#451A03", "#FCD34D")
         }
     }
 
@@ -299,38 +383,35 @@ class GiftCodeActivity : Activity() {
         menu.menu.add(0, 4, 3, T.a.giftMenuReload)
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> { web.loadUrl(localeUrl("addgiftcode")); true }
-                2 -> { web.loadUrl(localeUrl("taskstatus")); true }
-                3 -> {
-                    reloadAccounts()
-                    if (accounts.isNotEmpty()) {
-                        TextShare.copy(this, T.a.giftTitle, GiftCodeAccounts.formatLines(accounts))
-                        Toast.makeText(this, T.a.giftBrowserHint, Toast.LENGTH_LONG).show()
-                    }
-                    val target = web.url?.takeIf { GiftCodeAccounts.isWosRewardsUrl(it) } ?: localeUrl()
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) } catch (_: Exception) { }
-                    true
-                }
-                4 -> { web.reload(); true }
+                1 -> { web?.loadUrl(localeUrl("addgiftcode")); true }
+                2 -> { web?.loadUrl(localeUrl("taskstatus")); true }
+                3 -> { openExternalBrowser(); true }
+                4 -> { web?.reload(); true }
                 else -> false
             }
         }
         menu.show()
     }
 
+    private fun destroyWebView() {
+        val wv = web ?: return
+        web = null
+        try {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.stopLoading()
+            wv.destroy()
+        } catch (_: Throwable) { }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
+        val wv = web
+        if (wv != null && wv.canGoBack()) wv.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (::web.isInitialized) {
-            try {
-                web.stopLoading()
-                web.destroy()
-            } catch (_: Exception) { }
-        }
+        destroyWebView()
         super.onDestroy()
     }
 }
