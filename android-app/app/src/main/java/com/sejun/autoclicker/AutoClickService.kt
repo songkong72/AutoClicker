@@ -1831,7 +1831,7 @@ class AutoClickService : AccessibilityService() {
     private var hunterFireView: View? = null
 
     /** 곰 사냥 발사. 과녁이 출정 버튼 위에 떠 있어서, 투과시키지 않으면 클릭을 과녁이 받아 게임에 닿지 않는다. */
-    private fun fireHunter(repeatCount: Int, skipReadyDelay: Boolean = false): Boolean {
+    private fun fireHunter(repeatCount: Int, autoWatch: Boolean = false): Boolean {
         val count = HunterModeManager.troops.size
         val firedIdx = HunterTroops.current(HunterModeManager.nextTroop, count)
         val fired = HunterModeManager.fire(this, repeatCount,
@@ -1841,7 +1841,8 @@ class AutoClickService : AccessibilityService() {
             // 막힌 누름은 떨리지 않는다(발사되지 않은 것).
             onTroopTap = { vibrate(HUNTER_BUZZ_TROOP_MS) },
             onMarchTap = { vibrate(HUNTER_BUZZ_MARCH_MS) },
-            skipReadyDelay = skipReadyDelay)
+            autoWatch = autoWatch,
+            showToast = !autoWatch)
         if (fired && count > 1) showFiredOnButton(firedIdx)
         return fired
     }
@@ -1852,6 +1853,7 @@ class AutoClickService : AccessibilityService() {
 
     private var hunterWatchState = HunterAutoWatcher.State.IDLE
     private var hunterFiredAtMs = 0L
+    private var hunterWatchRetried = false
     private var hunterWatchPending = false
     private var hunterScreenshotErrors = 0
 
@@ -1929,15 +1931,28 @@ class AutoClickService : AccessibilityService() {
             HunterAutoWatcher.State.IDLE -> Unit
             HunterAutoWatcher.State.WATCHING -> {
                 if (HunterAutoWatcher.isMarchVisible(samples, savedMarch)) {
-                    if (fireHunter(0, skipReadyDelay = true)) {
+                    if (fireHunter(0, autoWatch = true)) {
                         hunterFiredAtMs = now
+                        hunterWatchRetried = false
                         hunterWatchState = HunterAutoWatcher.State.COOLDOWN
                     }
                 }
             }
             HunterAutoWatcher.State.COOLDOWN -> {
-                if (HunterAutoWatcher.isCooldownDone(samples, savedMarch, now - hunterFiredAtMs)) {
+                val elapsed = now - hunterFiredAtMs
+                val t = HunterModeManager.timing
+                val fireDurationMs = HunterModeManager.firstTapDelayMs(t.readyMs, autoWatch = true) + t.gapMs + HunterTiming.TAP_MS
+                if (HunterAutoWatcher.isCooldownDone(samples, savedMarch, elapsed)) {
+                    hunterWatchRetried = false
                     hunterWatchState = HunterAutoWatcher.State.WATCHING
+                } else if (HunterAutoWatcher.shouldRetryMarch(samples, savedMarch, elapsed, hunterWatchRetried, fireDurationMs)) {
+                    hunterWatchRetried = true
+                    HunterModeManager.tapMarchOnly(
+                        this,
+                        beforeTap = { setTargetTouchable(false) },
+                        afterTap = { setTargetTouchable(true) },
+                        onMarchTap = { vibrate(HUNTER_BUZZ_MARCH_MS) },
+                    )
                 }
             }
         }
@@ -1964,6 +1979,7 @@ class AutoClickService : AccessibilityService() {
             // 감시 중에는 과녁이 출정 버튼 픽셀을 가리지 않도록 잠시 숨긴다.
             targetView?.visibility = View.INVISIBLE
             hunterScreenshotErrors = 0
+            hunterWatchRetried = false
             hunterWatchState = HunterAutoWatcher.State.WATCHING
             updateHunterFireLabel()
             scheduleHunterWatch(50L)
@@ -1973,6 +1989,7 @@ class AutoClickService : AccessibilityService() {
     private fun stopHunterWatch() {
         hunterWatchState = HunterAutoWatcher.State.IDLE
         hunterWatchPending = false
+        hunterWatchRetried = false
         hunterScreenshotErrors = 0
         mainHandler.removeCallbacks(hunterWatchRunnable)
         targetView?.visibility = if (isTargetVisible) View.VISIBLE else View.GONE

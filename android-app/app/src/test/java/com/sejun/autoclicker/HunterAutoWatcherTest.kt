@@ -73,4 +73,24 @@ class HunterAutoWatcherTest {
         val list = listOf(rgb(10, 20, 30), rgb(45, 130, 235))
         assertEquals(list, HunterAutoWatcher.decodeSamples(HunterAutoWatcher.encodeSamples(list)))
     }
+
+    @Test fun `발사 후 1초가 지나도 출정 창이 그대로 남았으면 딱 1회 출정만 재시도한다`() {
+        val march = List(9) { rgb(95, 180, 245) }
+        val closed = List(9) { rgb(30, 50, 82) }
+        // 1초 전에는 아직 재시도하지 않는다
+        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 800L, alreadyRetried = false))
+        // 1초가 지나도 출정 버튼이 그대로 보이면 재시도한다
+        assertTrue(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1000L, alreadyRetried = false))
+        // 이미 1회 재시도했다면 무한 클릭을 막기 위해 다시 누르지 않는다
+        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 2000L, alreadyRetried = true))
+        // 창이 이미 닫혔다면 재시도하지 않는다
+        assertFalse(HunterAutoWatcher.shouldRetryMarch(closed, march, elapsedMs = 1200L, alreadyRetried = false))
+    }
+
+    @Test fun `사용자가 발사 시간을 길게 잡았으면 첫 출정 클릭 완료 후에만 재시도한다`() {
+        val march = List(9) { rgb(95, 180, 245) }
+        // 첫 발사 완료에 1200ms 걸리면 1700ms 전에는 재시도하지 않는다
+        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1500L, alreadyRetried = false, fireDurationMs = 1200L))
+        assertTrue(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1700L, alreadyRetried = false, fireDurationMs = 1200L))
+    }
 }

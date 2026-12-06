@@ -103,14 +103,17 @@ object HunterModeManager {
      * [onTroopTap]·[onMarchTap]은 부대·출정을 누르는 바로 그때 부른다(사용자가 진동으로 누른 때를 알 수 있게).
      */
     fun fire(service: AutoClickService, repeatCount: Int, beforeTap: () -> Unit = {}, afterTap: () -> Unit = {},
-             onTroopTap: () -> Unit = {}, onMarchTap: () -> Unit = {}, skipReadyDelay: Boolean = false): Boolean {
+             onTroopTap: () -> Unit = {}, onMarchTap: () -> Unit = {},
+             autoWatch: Boolean = false, showToast: Boolean = true): Boolean {
         val now = System.currentTimeMillis()
         if (!hasTargets) {
             Toast.makeText(service, T.x.hunterSaveFirst, Toast.LENGTH_SHORT).show()
             return false
         }
         val t = timing
-        if (!HunterFirePolicy.allow(hasTargets, repeatCount, now, lastFireMs, SETTLE_MS + t.busyMs)) return false
+        val first = firstTapDelayMs(t.readyMs, autoWatch)
+        val totalBusyMs = first + t.gapMs + HunterTiming.TAP_MS
+        if (!HunterFirePolicy.allow(hasTargets, repeatCount, now, lastFireMs, totalBusyMs)) return false
         lastFireMs = now
         val list = troops
         val idx = HunterTroops.current(nextTroop, list.size)
@@ -118,21 +121,43 @@ object HunterModeManager {
         nextTroop = HunterTroops.next(idx, list.size) // 다음 발사는 다음 부대. 마지막이면 1번으로.
         beforeTap()
         val main = Handler(Looper.getMainLooper())
-        // 반자동 감지가 이미 창이 뜬 것을 확인한 뒤라면 readyMs를 기다리지 않고 즉시 부대를 누른다
-        val first = if (skipReadyDelay) SETTLE_MS else maxOf(SETTLE_MS, t.readyMs)
         main.postDelayed({ tap(service, troop.x.toFloat(), troop.y.toFloat()); onTroopTap() }, first)
         main.postDelayed({
             tap(service, dispatchX.toFloat(), dispatchY.toFloat())
             onMarchTap()
-            val label = if (list.size > 1) T.x.hunterMarchN(idx + 1, list.size) else T.x.hunterFire
-            Toast.makeText(service, label, Toast.LENGTH_SHORT).show()
+            if (showToast) {
+                val label = if (list.size > 1) T.x.hunterMarchN(idx + 1, list.size) else T.x.hunterFire
+                Toast.makeText(service, label, Toast.LENGTH_SHORT).show()
+            }
         }, first + t.gapMs)
         main.postDelayed({ afterTap() }, first + t.gapMs + 150L)
         return true
     }
 
+    /**
+     * 반자동 감시에서 1차 발사가 팝업 애니메이션·프레임 드랍에 씹혀 출정 창이 그대로 남았을 때
+     * 부대 순서([nextTroop])를 넘기지 않고 현재 화면의 출정 버튼만 딱 한 번 다시 누른다.
+     */
+    fun tapMarchOnly(service: AutoClickService, beforeTap: () -> Unit = {}, afterTap: () -> Unit = {},
+                     onMarchTap: () -> Unit = {}) {
+        if (!hasTargets) return
+        beforeTap()
+        val main = Handler(Looper.getMainLooper())
+        main.postDelayed({
+            tap(service, dispatchX.toFloat(), dispatchY.toFloat())
+            onMarchTap()
+        }, SETTLE_MS)
+        main.postDelayed({ afterTap() }, SETTLE_MS + 150L)
+    }
+
+    /** 첫 클릭(부대 선택) 전 대기 시간. 반자동 감시는 출정 팝업 열림 애니메이션이 끝날 최소 시간([AUTO_WATCH_SETTLE_MS])과 사용자 [readyMs] 중 큰 값을 쓴다. */
+    internal fun firstTapDelayMs(readyMs: Long, autoWatch: Boolean): Long =
+        maxOf(if (autoWatch) AUTO_WATCH_SETTLE_MS else SETTLE_MS, readyMs)
+
     /** 오버레이가 투과 상태로 바뀔 시간. */
     private const val SETTLE_MS = 40L
+    /** 출정 팝업이 열리는 애니메이션 도중 클릭이 씹히지 않게 기다리는 최소 안정 시간. */
+    internal const val AUTO_WATCH_SETTLE_MS = 180L
 
     private fun tap(service: AccessibilityService, x: Float, y: Float) {
         val path = Path().apply { moveTo(x, y) }

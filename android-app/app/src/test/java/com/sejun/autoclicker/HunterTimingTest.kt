@@ -36,4 +36,14 @@ class HunterTimingTest {
         // 짧으면 기본 0.4초
         assertFalse(HunterFirePolicy.allow(true, 0, nowMs = 10_000 + 399, lastFireMs = 10_000, busyMs = HunterTiming().busyMs))
     }
+
+    @Test fun `반자동 감시는 팝업 안정 대기 시간과 사용자 쉬는 시간 중 긴 값을 쓴다`() {
+        // 기본 readyMs(50ms)라도 반자동 감시는 최소 180ms 기다려 팝업 애니메이션 중 클릭 씹힘을 막는다
+        assertEquals(HunterModeManager.AUTO_WATCH_SETTLE_MS, HunterModeManager.firstTapDelayMs(50L, autoWatch = true))
+        // 사용자가 300ms로 더 길게 잡았으면 그 값을 그대로 따른다
+        assertEquals(300L, HunterModeManager.firstTapDelayMs(300L, autoWatch = true))
+        // 수동 발사는 기존대로 최소 40ms
+        assertEquals(40L, HunterModeManager.firstTapDelayMs(0L, autoWatch = false))
+        assertEquals(50L, HunterModeManager.firstTapDelayMs(50L, autoWatch = false))
+    }
 }

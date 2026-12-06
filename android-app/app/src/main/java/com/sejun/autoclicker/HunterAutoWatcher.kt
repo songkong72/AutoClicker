@@ -33,6 +33,8 @@ object HunterAutoWatcher {
     /** Android AccessibilityService.takeScreenshot 최소 간격(333ms)에 맞춘 감시 주기. */
     const val WATCH_INTERVAL_MS = 350L
     const val COOLDOWN_MIN_MS = 900L
+    /** 발사 후 이 시간이 지나도 출정 버튼이 그대로 남아 있으면(클릭 씹힘) 딱 1회 출정 버튼만 다시 누른다. */
+    const val RETRY_MARCH_AFTER_MS = 1000L
 
     /** 비트맵에서 출정 버튼 주변 색 샘플을 꺼낸다. [expectedCount]가 5면 예전 저장 방식에 맞춘다. */
     fun sampleColors(
@@ -118,5 +120,21 @@ object HunterAutoWatcher {
     ): Boolean {
         if (elapsedMs < COOLDOWN_MIN_MS) return false
         return !isMarchVisible(currentSamples, marchSamples)
+    }
+
+    /**
+     * 발사 후 [RETRY_MARCH_AFTER_MS](또는 첫 발사 완료 + 500ms 중 긴 시간)가 지났는데도 출정 창이 아직 안 닫혔다면
+     * 팝업 애니메이션·프레임 드랍으로 클릭이 씹힌 것으로 보고 딱 1회 출정 버튼만 다시 누른다.
+     */
+    fun shouldRetryMarch(
+        currentSamples: List<Int>,
+        marchSamples: List<Int>,
+        elapsedMs: Long,
+        alreadyRetried: Boolean,
+        fireDurationMs: Long = 0L,
+    ): Boolean {
+        val waitMs = maxOf(RETRY_MARCH_AFTER_MS, fireDurationMs + 500L)
+        if (alreadyRetried || elapsedMs < waitMs) return false
+        return isMarchVisible(currentSamples, marchSamples)
     }
 }
