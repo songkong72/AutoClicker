@@ -8,48 +8,65 @@ import org.junit.Test
 class HunterAutoWatcherTest {
     private fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
-    @Test fun `출정 버튼이 뜨지 않고 배경 색이 비슷하면 발사하지 않는다`() {
-        val base = List(5) { rgb(30, 45, 70) }
-        val march = List(5) { rgb(45, 130, 235) }
-        val same = List(5) { rgb(32, 48, 72) }
-        assertFalse(HunterAutoWatcher.isPopupOpened(base, same, march))
+    @Test fun `출정 버튼 색과 일치하면 출정 창이 열린 것으로 본다`() {
+        val blue = rgb(95, 180, 245)
+        val march = List(9) { blue }
+        val current = List(9) { rgb(98, 184, 248) }
+        assertTrue(HunterAutoWatcher.isMarchVisible(current, march))
     }
 
-    @Test fun `집결 목록이 밀려 색이 바뀌어도 저장된 출정 버튼 색과 다르면 오발사하지 않는다`() {
-        val base = List(5) { rgb(30, 45, 70) }
-        val march = List(5) { rgb(45, 130, 235) }
-        val scrolledList = List(5) { rgb(180, 140, 80) }
-        assertFalse(HunterAutoWatcher.isPopupOpened(base, scrolledList, march))
+    @Test fun `버튼 가운데 출정 글자 2~3개 점이 어긋나도 나머지 파란 바탕이 일치하면 감지한다`() {
+        val blue = rgb(95, 180, 245)
+        val whiteText = rgb(255, 255, 255)
+        val darkOutline = rgb(20, 40, 60)
+        val march = listOf(whiteText, blue, blue, blue, blue, blue, blue, blue, blue)
+        // 가운데와 좌우 2점이 글자 획으로 크게 달라져도 나머지 6개 점이 일치하면 통과
+        val current = listOf(darkOutline, whiteText, darkOutline, blue, blue, blue, blue, blue, blue)
+        assertTrue(HunterAutoWatcher.isMarchVisible(current, march))
     }
 
-    @Test fun `저장된 출정 버튼 색과 일치하고 대기 배경과 다르면 출정 창이 열린 것으로 본다`() {
-        val base = List(5) { rgb(30, 45, 70) }
-        val march = List(5) { rgb(45, 130, 235) }
-        val current = List(5) { rgb(48, 134, 238) }
-        assertTrue(HunterAutoWatcher.isPopupOpened(base, current, march))
+    @Test fun `집결 목록 배경이나 스크롤 카드처럼 색이 다르면 오발사하지 않는다`() {
+        val blue = rgb(95, 180, 245)
+        val march = List(9) { blue }
+        val rallyList = List(9) { rgb(30, 50, 82) }
+        val scrolledCard = List(9) { rgb(180, 140, 80) }
+        assertFalse(HunterAutoWatcher.isMarchVisible(rallyList, march))
+        assertFalse(HunterAutoWatcher.isMarchVisible(scrolledCard, march))
     }
 
     @Test fun `출정 버튼 색이 저장되지 않았으면 오발사를 막기 위해 발사하지 않는다`() {
-        val base = List(5) { rgb(30, 45, 70) }
-        val current = List(5) { rgb(45, 130, 235) }
-        assertFalse(HunterAutoWatcher.isPopupOpened(base, current, emptyList()))
+        val current = List(9) { rgb(95, 180, 245) }
+        assertFalse(HunterAutoWatcher.isMarchVisible(current, emptyList()))
     }
 
     @Test fun `화면 전환 중 완전히 어두운 블랙 프레임이면 오발사하지 않는다`() {
-        val base = List(5) { rgb(180, 190, 200) }
-        val march = List(5) { rgb(10, 10, 10) }
-        val black = List(5) { rgb(5, 5, 5) }
-        assertFalse(HunterAutoWatcher.isPopupOpened(base, black, march))
+        val black = List(9) { rgb(5, 5, 5) }
+        assertFalse(HunterAutoWatcher.isMarchVisible(black, black))
     }
 
-    @Test fun `발사 직후 최소 쿨타임 안에는 집결 목록으로 돌아와도 재발사하지 않는다`() {
-        val base = List(5) { rgb(30, 45, 70) }
-        assertFalse(HunterAutoWatcher.isCooldownDone(base, base, 500L))
+    @Test fun `예전 버전의 5개 점 저장 데이터와도 호환된다`() {
+        val blue = rgb(95, 180, 245)
+        val march5 = List(5) { blue }
+        val current5 = listOf(rgb(255, 255, 255), blue, blue, blue, blue)
+        assertTrue(HunterAutoWatcher.isMarchVisible(current5, march5))
+        assertFalse(HunterAutoWatcher.isMarchVisible(List(5) { rgb(30, 50, 80) }, march5))
     }
 
-    @Test fun `최소 쿨타임 이후 기준 배경으로 돌아오면 다시 감시 준비가 된다`() {
-        val base = List(5) { rgb(30, 45, 70) }
-        assertTrue(HunterAutoWatcher.isCooldownDone(base, base, 1300L))
+    @Test fun `발사 직후 최소 쿨타임 안에는 창이 닫혀도 재발사하지 않는다`() {
+        val march = List(9) { rgb(95, 180, 245) }
+        val closed = List(9) { rgb(30, 50, 82) }
+        assertFalse(HunterAutoWatcher.isCooldownDone(closed, march, 500L))
+    }
+
+    @Test fun `출정 창이 아직 열려 있으면 시간이 지나도 쿨다운을 풀지 않아 연달아 오발사하지 않는다`() {
+        val march = List(9) { rgb(95, 180, 245) }
+        assertFalse(HunterAutoWatcher.isCooldownDone(march, march, 5000L))
+    }
+
+    @Test fun `최소 쿨타임 이후 출정 창이 실제로 닫히면 다시 감시 준비가 된다`() {
+        val march = List(9) { rgb(95, 180, 245) }
+        val closed = List(9) { rgb(30, 50, 82) }
+        assertTrue(HunterAutoWatcher.isCooldownDone(closed, march, 1000L))
     }
 
     @Test fun `출정 버튼 샘플 저장과 복원이 같다`() {

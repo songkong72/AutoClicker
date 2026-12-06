@@ -1851,9 +1851,9 @@ class AutoClickService : AccessibilityService() {
     private var hunterLabelReset: Runnable? = null
 
     private var hunterWatchState = HunterAutoWatcher.State.IDLE
-    private var hunterBaseSamples: List<Int> = emptyList()
     private var hunterFiredAtMs = 0L
     private var hunterWatchPending = false
+    private var hunterScreenshotErrors = 0
 
     private val hunterWatchRunnable = object : Runnable {
         override fun run() {
@@ -1864,7 +1864,7 @@ class AutoClickService : AccessibilityService() {
                 return
             }
             if (hunterWatchPending) {
-                mainHandler.postDelayed(this, 120L)
+                mainHandler.postDelayed(this, HunterAutoWatcher.WATCH_INTERVAL_MS)
                 return
             }
             hunterWatchPending = true
@@ -1874,6 +1874,7 @@ class AutoClickService : AccessibilityService() {
                 object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         hunterWatchPending = false
+                        hunterScreenshotErrors = 0
                         val buf = screenshot.hardwareBuffer
                         val bmp = try {
                             android.graphics.Bitmap.wrapHardwareBuffer(buf, screenshot.colorSpace)
@@ -1887,12 +1888,19 @@ class AutoClickService : AccessibilityService() {
                                 bmp.recycle()
                             }
                         }
-                        scheduleHunterWatch(120L)
+                        scheduleHunterWatch(HunterAutoWatcher.WATCH_INTERVAL_MS)
                     }
 
                     override fun onFailure(errorCode: Int) {
                         hunterWatchPending = false
-                        scheduleHunterWatch(160L)
+                        // OS 최소 간격(333ms) 초과는 정상 재시도, 그 외 오류가 연속되면 사용자에게 알린다.
+                        if (errorCode != ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                            hunterScreenshotErrors++
+                            if (hunterScreenshotErrors == 5) {
+                                Log.w(TAG, "감시 스크린샷 연속 실패 code=$errorCode")
+                            }
+                        }
+                        scheduleHunterWatch(360L)
                     }
                 }
             )
@@ -1907,18 +1915,20 @@ class AutoClickService : AccessibilityService() {
     }
 
     private fun onHunterWatchFrame(bmp: android.graphics.Bitmap) {
-        val samples = HunterAutoWatcher.sampleColors(bmp, HunterModeManager.dispatchX, HunterModeManager.dispatchY)
+        val savedMarch = HunterModeManager.marchSamples
+        if (savedMarch.isEmpty()) return
+        val samples = HunterAutoWatcher.sampleColors(
+            bmp,
+            HunterModeManager.dispatchX,
+            HunterModeManager.dispatchY,
+            density = resources.displayMetrics.density,
+            expectedCount = savedMarch.size,
+        )
         val now = System.currentTimeMillis()
         when (hunterWatchState) {
             HunterAutoWatcher.State.IDLE -> Unit
-            HunterAutoWatcher.State.ARMING -> {
-                if (samples.isNotEmpty()) {
-                    hunterBaseSamples = samples
-                    hunterWatchState = HunterAutoWatcher.State.WATCHING
-                }
-            }
             HunterAutoWatcher.State.WATCHING -> {
-                if (HunterAutoWatcher.isPopupOpened(hunterBaseSamples, samples, HunterModeManager.marchSamples)) {
+                if (HunterAutoWatcher.isMarchVisible(samples, savedMarch)) {
                     if (fireHunter(0, skipReadyDelay = true)) {
                         hunterFiredAtMs = now
                         hunterWatchState = HunterAutoWatcher.State.COOLDOWN
@@ -1926,8 +1936,7 @@ class AutoClickService : AccessibilityService() {
                 }
             }
             HunterAutoWatcher.State.COOLDOWN -> {
-                if (HunterAutoWatcher.isCooldownDone(hunterBaseSamples, samples, now - hunterFiredAtMs)) {
-                    hunterBaseSamples = samples
+                if (HunterAutoWatcher.isCooldownDone(samples, savedMarch, now - hunterFiredAtMs)) {
                     hunterWatchState = HunterAutoWatcher.State.WATCHING
                 }
             }
@@ -1954,8 +1963,8 @@ class AutoClickService : AccessibilityService() {
             vibrate(25)
             // 감시 중에는 과녁이 출정 버튼 픽셀을 가리지 않도록 잠시 숨긴다.
             targetView?.visibility = View.INVISIBLE
-            hunterBaseSamples = emptyList()
-            hunterWatchState = HunterAutoWatcher.State.ARMING
+            hunterScreenshotErrors = 0
+            hunterWatchState = HunterAutoWatcher.State.WATCHING
             updateHunterFireLabel()
             scheduleHunterWatch(50L)
         }
@@ -1963,16 +1972,22 @@ class AutoClickService : AccessibilityService() {
 
     private fun stopHunterWatch() {
         hunterWatchState = HunterAutoWatcher.State.IDLE
-        hunterBaseSamples = emptyList()
         hunterWatchPending = false
+        hunterScreenshotErrors = 0
         mainHandler.removeCallbacks(hunterWatchRunnable)
         targetView?.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
         updateHunterFireLabel()
     }
 
-    /** '헌터 위치 저장' 직후 과녁을 잠깐 숨기고 실제 '출정' 버튼 색 샘플을 1장 찍어 저장한다. */
-    private fun captureMarchButtonColor(dx: Int, dy: Int) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    /**
+     * '헌터 위치 저장' 직후 토스트·설정창·과녁이 모두 사라진 깨끗한 화면에서
+     * 실제 '출정' 버튼 영역의 9개 색 샘플을 찍어 저장한 뒤 저장 완료 알림을 띄운다.
+     */
+    private fun captureMarchButtonColor(dx: Int, dy: Int, troopCount: Int, attemptsLeft: Int = 3, delayMs: Long = 260L) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            showToast(T.x.hunterSaved(troopCount))
+            return
+        }
         val tv = targetView
         val wasVisible = isTargetVisible
         if (tv != null && wasVisible) tv.visibility = View.INVISIBLE
@@ -1989,21 +2004,38 @@ class AutoClickService : AccessibilityService() {
                                 ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
                         } catch (_: Exception) { null }
                         try { buf.close() } catch (_: Exception) { }
+                        var saved = false
                         if (bmp != null) {
                             try {
-                                val samples = HunterAutoWatcher.sampleColors(bmp, dx, dy)
-                                if (samples.isNotEmpty()) HunterModeManager.setMarchSamples(this@AutoClickService, samples)
+                                val samples = HunterAutoWatcher.sampleColors(
+                                    bmp, dx, dy, density = resources.displayMetrics.density,
+                                )
+                                if (samples.isNotEmpty()) {
+                                    HunterModeManager.setMarchSamples(this@AutoClickService, samples)
+                                    saved = true
+                                }
                             } finally {
                                 bmp.recycle()
                             }
                         }
+                        if (saved || !HunterModeManager.autoWatchEnabled) {
+                            showToast(T.x.hunterSaved(troopCount))
+                        } else {
+                            showToast(T.x.hunterWatchNeedColor)
+                        }
                     }
+
                     override fun onFailure(errorCode: Int) {
-                        if (tv != null && wasVisible) tv.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
+                        if (attemptsLeft > 1) {
+                            captureMarchButtonColor(dx, dy, troopCount, attemptsLeft - 1, delayMs = 400L)
+                        } else {
+                            if (tv != null && wasVisible) tv.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
+                            showToast(if (HunterModeManager.autoWatchEnabled) T.x.hunterWatchNeedColor else T.x.hunterSaved(troopCount))
+                        }
                     }
                 }
             )
-        }, 80L)
+        }, delayMs)
     }
 
     /** 발사 버튼의 글자를 지금 상태에 맞춘다: 반자동이면 대기/감시중, 수동이면 다음에 나갈 부대 번호. */
@@ -2412,10 +2444,10 @@ class AutoClickService : AccessibilityService() {
                         HunterModeManager.troops = points.map { TroopPoint(it!!.first, it.second) }
                         HunterModeManager.dispatchX = dispatch.first
                         HunterModeManager.dispatchY = dispatch.second
-                        HunterModeManager.saveSettings(ctx)
+                        HunterModeManager.saveSettings(ctx, showToast = false)
                         hideBearSetupUi()
                         updateHunterFireLabel() // 부대 수가 바뀌었을 수 있다
-                        captureMarchButtonColor(dispatch.first, dispatch.second)
+                        captureMarchButtonColor(dispatch.first, dispatch.second, points.size)
                     }
                 }, android.widget.LinearLayout.LayoutParams(match, px(48)).apply { topMargin = px(12) })
             }

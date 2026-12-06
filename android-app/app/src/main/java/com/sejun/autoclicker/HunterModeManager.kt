@@ -85,13 +85,13 @@ object HunterModeManager {
             .putLong("readyMs", timing.readyMs).putLong("gapMs", timing.gapMs).apply()
     }
 
-    fun saveSettings(service: AutoClickService) {
+    fun saveSettings(service: AutoClickService, showToast: Boolean = true) {
         service.getSharedPreferences("HunterPrefs", Context.MODE_PRIVATE).edit()
             .putString("troops", HunterTroops.encode(troops))
             .putInt("dispatchCX", dispatchX).putInt("dispatchCY", dispatchY)
             .apply()
         nextTroop = 0
-        Toast.makeText(service, T.x.hunterSaved(troops.size), Toast.LENGTH_SHORT).show()
+        if (showToast) Toast.makeText(service, T.x.hunterSaved(troops.size), Toast.LENGTH_SHORT).show()
     }
 
     /** 헌터 모드를 끈다. */
