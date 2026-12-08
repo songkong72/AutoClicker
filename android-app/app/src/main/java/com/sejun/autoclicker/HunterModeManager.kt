@@ -112,7 +112,8 @@ object HunterModeManager {
         }
         val t = timing
         val first = firstTapDelayMs(t.readyMs, autoWatch)
-        val totalBusyMs = first + t.gapMs + HunterTiming.TAP_MS
+        val gap = gapDelayMs(t.gapMs, autoWatch)
+        val totalBusyMs = first + gap + HunterTiming.TAP_MS
         if (!HunterFirePolicy.allow(hasTargets, repeatCount, now, lastFireMs, totalBusyMs)) return false
         lastFireMs = now
         val list = troops
@@ -129,8 +130,8 @@ object HunterModeManager {
                 val label = if (list.size > 1) T.x.hunterMarchN(idx + 1, list.size) else T.x.hunterFire
                 Toast.makeText(service, label, Toast.LENGTH_SHORT).show()
             }
-        }, first + t.gapMs)
-        main.postDelayed({ afterTap() }, first + t.gapMs + 150L)
+        }, first + gap)
+        main.postDelayed({ afterTap() }, first + gap + 150L)
         return true
     }
 
@@ -154,10 +155,20 @@ object HunterModeManager {
     internal fun firstTapDelayMs(readyMs: Long, autoWatch: Boolean): Long =
         maxOf(if (autoWatch) AUTO_WATCH_SETTLE_MS else SETTLE_MS, readyMs)
 
+    /** 부대 선택 → 출정 클릭 간격. 반자동 감시는 부대 전환·병력 슬라이더 갱신이 끝나도록 최소 [AUTO_WATCH_MIN_GAP_MS]를 보장한다. */
+    internal fun gapDelayMs(gapMs: Long, autoWatch: Boolean): Long =
+        maxOf(if (autoWatch) AUTO_WATCH_MIN_GAP_MS else HunterTiming.MIN_GAP_MS, gapMs)
+
+    /** 반자동 감시 1회 발사(부대 탭 + 출정 탭 완료)에 걸리는 총 시간. */
+    internal fun autoWatchFireDurationMs(t: HunterTiming = timing): Long =
+        firstTapDelayMs(t.readyMs, autoWatch = true) + gapDelayMs(t.gapMs, autoWatch = true) + HunterTiming.TAP_MS
+
     /** 오버레이가 투과 상태로 바뀔 시간. */
     private const val SETTLE_MS = 40L
     /** 출정 팝업이 열리는 애니메이션 도중 클릭이 씹히지 않게 기다리는 최소 안정 시간. */
     internal const val AUTO_WATCH_SETTLE_MS = 180L
+    /** 부대 깃발 탭 후 게임이 영웅·병력을 갈아끼우는 동안 출정 탭이 씹히지 않게 보장하는 최소 간격. */
+    internal const val AUTO_WATCH_MIN_GAP_MS = 220L
 
     private fun tap(service: AccessibilityService, x: Float, y: Float) {
         val path = Path().apply { moveTo(x, y) }

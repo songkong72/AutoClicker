@@ -74,13 +74,13 @@ class HunterAutoWatcherTest {
         assertEquals(list, HunterAutoWatcher.decodeSamples(HunterAutoWatcher.encodeSamples(list)))
     }
 
-    @Test fun `발사 후 1초가 지나도 출정 창이 그대로 남았으면 딱 1회 출정만 재시도한다`() {
+    @Test fun `발사 후 0점8초가 지나도 출정 창이 그대로 남았으면 딱 1회 출정만 재시도한다`() {
         val march = List(9) { rgb(95, 180, 245) }
         val closed = List(9) { rgb(30, 50, 82) }
-        // 1초 전에는 아직 재시도하지 않는다
-        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 800L, alreadyRetried = false))
-        // 1초가 지나도 출정 버튼이 그대로 보이면 재시도한다
-        assertTrue(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1000L, alreadyRetried = false))
+        // 0.8초 전에는 아직 재시도하지 않는다
+        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 700L, alreadyRetried = false))
+        // 0.8초가 지나도 출정 버튼이 그대로 보이면 재시도한다
+        assertTrue(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 800L, alreadyRetried = false))
         // 이미 1회 재시도했다면 무한 클릭을 막기 위해 다시 누르지 않는다
         assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 2000L, alreadyRetried = true))
         // 창이 이미 닫혔다면 재시도하지 않는다
@@ -89,8 +89,40 @@ class HunterAutoWatcherTest {
 
     @Test fun `사용자가 발사 시간을 길게 잡았으면 첫 출정 클릭 완료 후에만 재시도한다`() {
         val march = List(9) { rgb(95, 180, 245) }
-        // 첫 발사 완료에 1200ms 걸리면 1700ms 전에는 재시도하지 않는다
-        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1500L, alreadyRetried = false, fireDurationMs = 1200L))
-        assertTrue(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1700L, alreadyRetried = false, fireDurationMs = 1200L))
+        // 첫 발사 완료에 1200ms 걸리면 1550ms 전에는 재시도하지 않는다
+        assertFalse(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1400L, alreadyRetried = false, fireDurationMs = 1200L))
+        assertTrue(HunterAutoWatcher.shouldRetryMarch(march, march, elapsedMs = 1550L, alreadyRetried = false, fireDurationMs = 1200L))
+    }
+
+    @Test fun `내가 집결을 여는 집결 시작 팝업을 감지해 대기로 전환한다`() {
+        val blueBtn = rgb(85, 170, 245)
+        val whiteText = rgb(250, 250, 250)
+        val lightPopup = rgb(210, 222, 232)
+        val dimBg = rgb(55, 65, 80)
+        // 중앙 파란 버튼(가운데 1점 글자 허용) + 위 밝은 팝업 + 바깥 어두운 딤 배경
+        assertTrue(HunterAutoWatcher.isRallyStartRowMatch(
+            buttonPixels = listOf(blueBtn, whiteText, blueBtn, blueBtn),
+            bodyPixels = listOf(lightPopup, lightPopup, lightPopup),
+            dimPixels = listOf(dimBg, dimBg, dimBg, dimBg),
+        ))
+    }
+
+    @Test fun `집결 목록이나 월드맵에서는 집결 시작 팝업으로 오감지하지 않는다`() {
+        val blueBtn = rgb(85, 170, 245)
+        val lightCard = rgb(215, 225, 235)
+        val brightMap = rgb(175, 195, 215)
+        val dimBg = rgb(55, 65, 80)
+        // 집결 목록 카드(파란 버튼 없음)
+        assertFalse(HunterAutoWatcher.isRallyStartRowMatch(
+            buttonPixels = listOf(lightCard, lightCard, lightCard, lightCard),
+            bodyPixels = listOf(lightCard, lightCard, lightCard),
+            dimPixels = listOf(dimBg, dimBg, dimBg, dimBg),
+        ))
+        // 바깥 배경이 어두운 딤이 아니면(밝은 맵/일반 화면) 오감지하지 않는다
+        assertFalse(HunterAutoWatcher.isRallyStartRowMatch(
+            buttonPixels = listOf(blueBtn, blueBtn, blueBtn, blueBtn),
+            bodyPixels = listOf(lightCard, lightCard, lightCard),
+            dimPixels = listOf(brightMap, brightMap, brightMap, brightMap),
+        ))
     }
 }

@@ -46,4 +46,10 @@ class HunterTimingTest {
         assertEquals(40L, HunterModeManager.firstTapDelayMs(0L, autoWatch = false))
         assertEquals(50L, HunterModeManager.firstTapDelayMs(50L, autoWatch = false))
     }
+
+    @Test fun `반자동 감시는 부대에서 출정 간격도 최소 220ms를 보장한다`() {
+        assertEquals(HunterModeManager.AUTO_WATCH_MIN_GAP_MS, HunterModeManager.gapDelayMs(150L, autoWatch = true))
+        assertEquals(300L, HunterModeManager.gapDelayMs(300L, autoWatch = true))
+        assertEquals(150L, HunterModeManager.gapDelayMs(150L, autoWatch = false))
+    }
 }

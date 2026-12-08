@@ -1883,14 +1883,15 @@ class AutoClickService : AccessibilityService() {
                                 ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
                         } catch (_: Exception) { null }
                         try { buf.close() } catch (_: Exception) { }
+                        var nextDelayMs = HunterAutoWatcher.WATCH_INTERVAL_MS
                         if (bmp != null) {
                             try {
-                                onHunterWatchFrame(bmp)
+                                nextDelayMs = onHunterWatchFrame(bmp)
                             } finally {
                                 bmp.recycle()
                             }
                         }
-                        scheduleHunterWatch(HunterAutoWatcher.WATCH_INTERVAL_MS)
+                        if (nextDelayMs > 0L) scheduleHunterWatch(nextDelayMs)
                     }
 
                     override fun onFailure(errorCode: Int) {
@@ -1916,9 +1917,10 @@ class AutoClickService : AccessibilityService() {
         }
     }
 
-    private fun onHunterWatchFrame(bmp: android.graphics.Bitmap) {
+    /** 한 프레임을 검사하고 다음 스크린샷까지 기다릴 시간(ms)을 돌려준다. 0이면 감시 종료. */
+    private fun onHunterWatchFrame(bmp: android.graphics.Bitmap): Long {
         val savedMarch = HunterModeManager.marchSamples
-        if (savedMarch.isEmpty()) return
+        if (savedMarch.isEmpty()) return HunterAutoWatcher.WATCH_INTERVAL_MS
         val samples = HunterAutoWatcher.sampleColors(
             bmp,
             HunterModeManager.dispatchX,
@@ -1928,20 +1930,27 @@ class AutoClickService : AccessibilityService() {
         )
         val now = System.currentTimeMillis()
         when (hunterWatchState) {
-            HunterAutoWatcher.State.IDLE -> Unit
+            HunterAutoWatcher.State.IDLE -> return 0L
             HunterAutoWatcher.State.WATCHING -> {
                 if (HunterAutoWatcher.isMarchVisible(samples, savedMarch)) {
                     if (fireHunter(0, autoWatch = true)) {
                         hunterFiredAtMs = now
                         hunterWatchRetried = false
                         hunterWatchState = HunterAutoWatcher.State.COOLDOWN
+                        // 부대·출정 제스처가 끝날 때까지 스크린샷이 겹치지 않게 잠시 쉰다.
+                        return HunterModeManager.autoWatchFireDurationMs() + 250L
                     }
+                } else if (HunterAutoWatcher.isRallyStartPopup(bmp)) {
+                    // 내가 직접 집결을 열 때 뜨는 '집결 시작(5분/10분)' 창을 감지하면 자동 대기로 전환한다.
+                    vibrate(35)
+                    stopHunterWatch()
+                    showToast(T.x.hunterWatchPausedForRally)
+                    return 0L
                 }
             }
             HunterAutoWatcher.State.COOLDOWN -> {
                 val elapsed = now - hunterFiredAtMs
-                val t = HunterModeManager.timing
-                val fireDurationMs = HunterModeManager.firstTapDelayMs(t.readyMs, autoWatch = true) + t.gapMs + HunterTiming.TAP_MS
+                val fireDurationMs = HunterModeManager.autoWatchFireDurationMs()
                 if (HunterAutoWatcher.isCooldownDone(samples, savedMarch, elapsed)) {
                     hunterWatchRetried = false
                     hunterWatchState = HunterAutoWatcher.State.WATCHING
@@ -1953,9 +1962,11 @@ class AutoClickService : AccessibilityService() {
                         afterTap = { setTargetTouchable(true) },
                         onMarchTap = { vibrate(HUNTER_BUZZ_MARCH_MS) },
                     )
+                    return 450L
                 }
             }
         }
+        return HunterAutoWatcher.WATCH_INTERVAL_MS
     }
 
     private fun toggleHunterWatch() {

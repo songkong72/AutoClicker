@@ -34,7 +34,7 @@ object HunterAutoWatcher {
     const val WATCH_INTERVAL_MS = 350L
     const val COOLDOWN_MIN_MS = 900L
     /** 발사 후 이 시간이 지나도 출정 버튼이 그대로 남아 있으면(클릭 씹힘) 딱 1회 출정 버튼만 다시 누른다. */
-    const val RETRY_MARCH_AFTER_MS = 1000L
+    const val RETRY_MARCH_AFTER_MS = 800L
 
     /** 비트맵에서 출정 버튼 주변 색 샘플을 꺼낸다. [expectedCount]가 5면 예전 저장 방식에 맞춘다. */
     fun sampleColors(
@@ -71,6 +71,8 @@ object HunterAutoWatcher {
     private fun green(c: Int) = (c ushr 8) and 0xFF
     private fun blue(c: Int) = c and 0xFF
 
+    private fun luma(c: Int): Double = 0.299 * red(c) + 0.587 * green(c) + 0.114 * blue(c)
+
     private fun pixelDistance(c1: Int, c2: Int): Int =
         abs(red(c1) - red(c2)) + abs(green(c1) - green(c2)) + abs(blue(c1) - blue(c2))
 
@@ -86,9 +88,7 @@ object HunterAutoWatcher {
     fun averageLuma(samples: List<Int>): Double {
         if (samples.isEmpty()) return 0.0
         var sum = 0.0
-        for (c in samples) {
-            sum += 0.299 * red(c) + 0.587 * green(c) + 0.114 * blue(c)
-        }
+        for (c in samples) sum += luma(c)
         return sum / samples.size
     }
 
@@ -123,7 +123,7 @@ object HunterAutoWatcher {
     }
 
     /**
-     * 발사 후 [RETRY_MARCH_AFTER_MS](또는 첫 발사 완료 + 500ms 중 긴 시간)가 지났는데도 출정 창이 아직 안 닫혔다면
+     * 발사 후 [RETRY_MARCH_AFTER_MS](또는 첫 발사 완료 + 350ms 중 긴 시간)가 지났는데도 출정 창이 아직 안 닫혔다면
      * 팝업 애니메이션·프레임 드랍으로 클릭이 씹힌 것으로 보고 딱 1회 출정 버튼만 다시 누른다.
      */
     fun shouldRetryMarch(
@@ -133,8 +133,61 @@ object HunterAutoWatcher {
         alreadyRetried: Boolean,
         fireDurationMs: Long = 0L,
     ): Boolean {
-        val waitMs = maxOf(RETRY_MARCH_AFTER_MS, fireDurationMs + 500L)
+        val waitMs = maxOf(RETRY_MARCH_AFTER_MS, fireDurationMs + 350L)
         if (alreadyRetried || elapsedMs < waitMs) return false
         return isMarchVisible(currentSamples, marchSamples)
+    }
+
+    /**
+     * 내가 직접 집결을 열 때 뜨는 '집결 시작(5분/10분 선택)' 모달 팝업인지 감지한다.
+     * 감지되면 반자동 감시를 자동으로 대기(수동)로 전환해 내 주력 집결 부대를 직접 고를 수 있게 한다.
+     * - 폴드 펼침·일반 세로폰 모두 중앙 하단 파란 '집결 시작' 버튼 + 그 위 밝은 팝업 본체 + 바깥 어두운 딤 배경이 뜬다.
+     */
+    fun isRallyStartPopup(bitmap: Bitmap): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 100 || h < 100) return false
+        fun px(xf: Float, yf: Float): Int =
+            bitmap.getPixel((w * xf).roundToInt().coerceIn(0, w - 1), (h * yf).roundToInt().coerceIn(0, h - 1))
+
+        val dimPixels = listOf(
+            px(0.20f, 0.18f), px(0.80f, 0.18f),
+            px(0.20f, 0.82f), px(0.80f, 0.82f),
+        )
+        val candidateYs = floatArrayOf(0.56f, 0.58f, 0.60f, 0.62f, 0.64f)
+        for (by in candidateYs) {
+            val buttonPixels = listOf(px(0.40f, by), px(0.44f, by), px(0.56f, by), px(0.60f, by))
+            val bodyY = (by - 0.10f).coerceAtLeast(0.30f)
+            val bodyPixels = listOf(px(0.35f, bodyY), px(0.50f, bodyY), px(0.65f, bodyY))
+            if (isRallyStartRowMatch(buttonPixels, bodyPixels, dimPixels)) return true
+        }
+        return false
+    }
+
+    internal fun isRallyStartRowMatch(
+        buttonPixels: List<Int>,
+        bodyPixels: List<Int>,
+        dimPixels: List<Int>,
+    ): Boolean {
+        if (buttonPixels.size < 4 || bodyPixels.size < 3 || dimPixels.isEmpty()) return false
+        val blueCount = buttonPixels.count { isBlueButtonPixel(it) }
+        if (blueCount < 3) return false
+        val lightCount = bodyPixels.count { isLightPopupPixel(it) }
+        if (lightCount < 2) return false
+        val dimLuma = averageLuma(dimPixels)
+        val bodyLuma = averageLuma(bodyPixels)
+        return dimLuma <= 125.0 && (bodyLuma - dimLuma) >= 60.0
+    }
+
+    private fun isBlueButtonPixel(c: Int): Boolean {
+        val r = red(c); val g = green(c); val b = blue(c)
+        return b >= 180 && g >= 115 && r <= 130 && (b - r) >= 75
+    }
+
+    private fun isLightPopupPixel(c: Int): Boolean {
+        val r = red(c); val g = green(c); val b = blue(c)
+        val maxC = maxOf(r, g, b)
+        val minC = minOf(r, g, b)
+        return luma(c) >= 165.0 && (maxC - minC) <= 60
     }
 }
