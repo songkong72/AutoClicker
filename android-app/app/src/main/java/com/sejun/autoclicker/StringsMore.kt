@@ -213,6 +213,7 @@ internal interface MoreStr {
     val hunterAutoSub: String
     val hunterWatchStandby: String
     val hunterWatchActive: String
+    val hunterWatchManualOnce: String
     val hunterWatchNeedR: String
     val hunterWatchNeedColor: String
     val hunterWatchPausedForRally: String
@@ -446,9 +447,10 @@ internal object MoreKo : MoreStr {
     override val hunterAutoSub = "+만 누르면 알아서 부대→출정"
     override val hunterWatchStandby = "🐻\n대기"
     override val hunterWatchActive = "🟢\n감시중"
+    override val hunterWatchManualOnce = "✋\n수동"
     override val hunterWatchNeedR = "창 자동 감지는 안드로이드 11 이상에서만 쓸 수 있어요."
     override val hunterWatchNeedColor = "출정 창을 띄운 상태에서 [헌터 위치 저장]을 한 번 다시 눌러 출정 버튼 색을 기억시켜 주세요."
-    override val hunterWatchPausedForRally = "집결 시작 감지 → 대기로 전환 (직접 출정 후 다시 켜세요)"
+    override val hunterWatchPausedForRally = "집결 시작 감지 → 이번 1회 수동 (출정 후 자동 감시 복귀)"
     override val troopCount = "부대 수"
     override val troopFewer = "부대 줄이기"
     override val troopMore = "부대 늘리기"
@@ -679,9 +681,10 @@ internal object MoreEn : MoreStr {
     override val hunterAutoSub = "Tap + only; auto-picks & marches"
     override val hunterWatchStandby = "🐻\nReady"
     override val hunterWatchActive = "🟢\nWatch"
+    override val hunterWatchManualOnce = "✋\nManual"
     override val hunterWatchNeedR = "Auto popup detection requires Android 11 or later."
     override val hunterWatchNeedColor = "Open the march screen and tap [Save Hunter positions] once so the button color is saved."
-    override val hunterWatchPausedForRally = "Rally start detected → paused (re-enable after launching)"
+    override val hunterWatchPausedForRally = "Rally start detected → manual this time (auto-resumes after march)"
     override val troopCount = "Squads"
     override val troopFewer = "Fewer squads"
     override val troopMore = "More squads"
@@ -912,9 +915,10 @@ internal object MoreZh : MoreStr {
     override val hunterAutoSub = "只需点 +，自动选队出征"
     override val hunterWatchStandby = "🐻\n待命"
     override val hunterWatchActive = "🟢\n监控中"
+    override val hunterWatchManualOnce = "✋\n手动"
     override val hunterWatchNeedR = "自动识别弹窗仅支持 Android 11 及以上系统。"
     override val hunterWatchNeedColor = "请先打开出征弹窗，再点一次[保存猎人位置]以记住出征按钮颜色。"
-    override val hunterWatchPausedForRally = "检测到发起集结 → 已切换为待机（手动出征后再开启）"
+    override val hunterWatchPausedForRally = "检测到发起集结 → 本次手动（出征后自动恢复监控）"
     override val troopCount = "部队数"
     override val troopFewer = "减少部队"
     override val troopMore = "增加部队"
@@ -1145,9 +1149,10 @@ internal object MoreZhTw : MoreStr {
     override val hunterAutoSub = "只需點 +，自動選隊出征"
     override val hunterWatchStandby = "🐻\n待命"
     override val hunterWatchActive = "🟢\n監控中"
+    override val hunterWatchManualOnce = "✋\n手動"
     override val hunterWatchNeedR = "自動識別彈窗僅支援 Android 11 及以上系統。"
     override val hunterWatchNeedColor = "請先開啟出徵彈窗，再點一次[儲存獵人位置]以記住出征按鈕顏色。"
-    override val hunterWatchPausedForRally = "檢測到發起集結 → 已切換為待機（手動出征後再開啟）"
+    override val hunterWatchPausedForRally = "檢測到發起集結 → 本次手動（出征後自動恢復監控）"
     override val troopCount = "部隊數"
     override val troopFewer = "減少部隊"
     override val troopMore = "增加部隊"

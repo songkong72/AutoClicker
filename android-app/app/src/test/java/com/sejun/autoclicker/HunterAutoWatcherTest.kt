@@ -131,13 +131,26 @@ class HunterAutoWatcherTest {
         val whiteText = rgb(255, 255, 255)
         val worldMapBar = rgb(82, 118, 176)
         val rallyListNavy = rgb(56, 98, 148)
-        // 출정 버튼: 가운데 글자 3점이 흰색이어도 나머지 6점이 하늘파랑이면 감지
+        // 출정 버튼: 과녁이 약간 치우쳐 5점만 하늘파랑이어도 감지
         assertTrue(HunterAutoWatcher.isMarchButtonBlue(
-            listOf(whiteText, whiteText, whiteText, marchBlue, marchBlue, marchBlue, marchBlue, marchBlue, marchBlue)
+            listOf(whiteText, whiteText, whiteText, whiteText, marchBlue, marchBlue, marchBlue, marchBlue, marchBlue)
         ))
         // 월드맵 하단 '연맹/도시' 파란 바는 어두운 남색이라 오발사하지 않는다
         assertFalse(HunterAutoWatcher.isMarchButtonBlue(List(9) { worldMapBar }))
         // 집결 목록 하단 남색 배경(자동 참여 버튼 옆)에서도 오발사하지 않는다
         assertFalse(HunterAutoWatcher.isMarchButtonBlue(List(9) { rallyListNavy }))
+    }
+
+    @Test fun `상단 네이비 헤더 검증으로 에이스 궁병 훈련 화면의 가속 버튼 오발사를 차단한다`() {
+        val marchHeader = rgb(12, 49, 94)
+        val trainHeaderL = rgb(95, 142, 184)
+        val trainHeaderM = rgb(248, 249, 253)
+        val worldHeader = rgb(67, 91, 103)
+        // 출정 창 상단 헤더: 통과
+        assertTrue(HunterAutoWatcher.hasDarkNavyHeader(listOf(listOf(marchHeader, marchHeader, marchHeader))))
+        // 에이스 궁병 훈련 창 상단: 밝은 하늘색이라 차단
+        assertFalse(HunterAutoWatcher.hasDarkNavyHeader(listOf(listOf(trainHeaderL, trainHeaderM, trainHeaderL))))
+        // 월드맵 상단 상태바: 차단
+        assertFalse(HunterAutoWatcher.hasDarkNavyHeader(listOf(listOf(worldHeader, worldHeader, worldHeader))))
     }
 }

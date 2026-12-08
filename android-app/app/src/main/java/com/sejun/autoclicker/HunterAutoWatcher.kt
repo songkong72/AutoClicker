@@ -13,15 +13,15 @@ import kotlin.math.roundToInt
  * - 발사 후에는 출정 창이 실제로 닫힐 때까지(출정 버튼 색이 사라질 때까지) 재발사를 막는다.
  */
 object HunterAutoWatcher {
-    enum class State { IDLE, WATCHING, COOLDOWN }
+    enum class State { IDLE, WATCHING, COOLDOWN, MANUAL_ONCE }
 
-    /** dp 기준 9개 샘플 좌표: 중심 + '출정' 글자 좌우·상하 바깥쪽 파란 바탕까지 넓게 잡는다. */
+    /** dp 기준 9개 샘플 좌표: '출정' 버튼 안쪽(글자 좌우·상하 파란 바탕)에 안정적으로 들어가도록 잡는다. */
     private val OFFSETS_DP = listOf(
         0 to 0,
-        -24 to 0, 24 to 0,
-        -42 to 0, 42 to 0,
-        -24 to -10, 24 to -10,
-        -24 to 10, 24 to 10,
+        -18 to 0, 18 to 0,
+        -30 to 0, 30 to 0,
+        -18 to -8, 18 to -8,
+        -18 to 8, 18 to 8,
     )
 
     /** 예전 버전(5개 점 저장)과의 호환용 오프셋. */
@@ -35,6 +35,8 @@ object HunterAutoWatcher {
     const val COOLDOWN_MIN_MS = 900L
     /** 발사 후 이 시간이 지나도 출정 버튼이 그대로 남아 있으면(클릭 씹힘) 딱 1회 출정 버튼만 다시 누른다. */
     const val RETRY_MARCH_AFTER_MS = 800L
+    /** '집결 시작' 팝업 감지 후 출정 창에 들어가지 않고 취소했을 때 자동 감시로 돌아오는 시간. */
+    const val MANUAL_ONCE_TIMEOUT_MS = 15_000L
 
     /** 비트맵에서 출정 버튼 주변 색 샘플을 꺼낸다. [expectedCount]가 5면 예전 저장 방식에 맞춘다. */
     fun sampleColors(
@@ -153,23 +155,24 @@ object HunterAutoWatcher {
     }
 
     /**
-     * 저장된 색 샘플에 의존하지 않고, 출정 버튼 자리의 9개 점 중 6개 이상이
+     * 저장된 색 샘플에 의존하지 않고, 출정 버튼 자리의 9개 점 중 5개 이상이
      * 화이트아웃 서바이벌 고유의 선명한 하늘파란색([isBlueButtonPixel])인지 직접 판정한다.
      * - 월드맵 하단 바(RGB 82,118,176)나 집결 목록 남색 배경(RGB 56,98,148)은 기준 미달로 차단된다.
-     * - 어느 화면에서 '헌터 위치 저장'을 눌렀더라도 색 오염으로 감지가 먹통이 되지 않는다.
+     * - 과녁이 출정 버튼 중앙에서 약간 치우쳐도 5/9 이상으로 안정적으로 잡는다.
      */
     fun isMarchButtonBlue(currentSamples: List<Int>): Boolean {
         if (currentSamples.isEmpty()) return false
         if (averageLuma(currentSamples) < MIN_LUMA) return false
         val matched = currentSamples.count { isBlueButtonPixel(it) }
-        val required = if (currentSamples.size >= 9) 6 else ((currentSamples.size * 3 + 3) / 4).coerceAtLeast(1)
+        val required = if (currentSamples.size >= 9) 5 else ((currentSamples.size * 3 + 3) / 4).coerceAtLeast(1)
         return matched >= required
     }
 
     /**
      * 현재 화면이 실제 '출정' 창인지 판정한다.
-     * - [cx],[cy] 자리가 선명한 파란 출정 버튼(9점 중 6점 이상)이고
-     * - 같은 줄 왼쪽(화면 폭 25%, '일괄취소/균등배치' 자리)은 파란 버튼이 아닐 때만 출정 창으로 본다.
+     * 1) [cx],[cy] 자리가 선명한 파란 출정 버튼(9점 중 5점 이상)이고
+     * 2) 화면 최상단(y=2.5% 또는 5%)에 '← 출정' 창의 어두운 네이비 헤더(RGB ≈ 12,49,94)가 있을 때만 통과한다.
+     *    → 병영 훈련('가속' 파란 버튼)이나 월드맵 같은 엉뚱한 화면의 파란 버튼 오발사를 100% 차단한다.
      */
     fun isMarchScreen(bitmap: Bitmap, cx: Int, cy: Int, density: Float = 1f): Boolean {
         val w = bitmap.width
@@ -177,16 +180,27 @@ object HunterAutoWatcher {
         if (w < 100 || h < 100) return false
         val samples = sampleColors(bitmap, cx, cy, density = density, expectedCount = OFFSETS_DP.size)
         if (!isMarchButtonBlue(samples)) return false
-        val leftX = (w * 0.25f).roundToInt().coerceIn(0, w - 1)
-        val leftY = cy.coerceIn(0, h - 1)
-        if (isBlueButtonPixel(bitmap.getPixel(leftX, leftY))) return false
-        return true
+        val headerRows = listOf(0.025f, 0.05f).map { yf ->
+            val y = (h * yf).roundToInt().coerceIn(0, h - 1)
+            listOf(0.35f, 0.50f, 0.65f).map { xf ->
+                bitmap.getPixel((w * xf).roundToInt().coerceIn(0, w - 1), y)
+            }
+        }
+        return hasDarkNavyHeader(headerRows)
+    }
+
+    internal fun hasDarkNavyHeader(headerRows: List<List<Int>>): Boolean =
+        headerRows.any { row -> row.count { isDarkNavyHeaderPixel(it) } >= 2 }
+
+    private fun isDarkNavyHeaderPixel(c: Int): Boolean {
+        val r = red(c); val g = green(c); val b = blue(c)
+        return r <= 35 && g <= 70 && b <= 115 && (b - r) >= 35
     }
 
     /**
      * 내가 직접 집결을 열 때 뜨는 '집결 시작(5분/10분 선택)' 모달 팝업인지 감지한다.
-     * 감지되면 반자동 감시를 자동으로 대기(수동)로 전환해 내 주력 집결 부대를 직접 고를 수 있게 한다.
-     * - 폴드 펼침·일반 세로폰 모두 중앙 하단 파란 '집결 시작' 버튼 + 그 위 밝은 팝업 본체 + 바깥 어두운 딤 배경이 뜬다.
+     * 감지되면 이번 1회만 수동([State.MANUAL_ONCE])으로 전환해 내 주력 집결 부대를 직접 고르고,
+     * 출정이 끝나 창이 닫히면 자동으로 다시 감시([State.WATCHING])로 복귀한다.
      */
     fun isRallyStartPopup(bitmap: Bitmap): Boolean {
         val w = bitmap.width

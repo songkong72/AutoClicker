@@ -1849,10 +1849,13 @@ class AutoClickService : AccessibilityService() {
 
     private val hunterFireColor = "#E610B981"
     private val hunterStandbyColor = "#E6334155"
+    private val hunterManualColor = "#E63B82F6"
     private var hunterLabelReset: Runnable? = null
 
     private var hunterWatchState = HunterAutoWatcher.State.IDLE
     private var hunterFiredAtMs = 0L
+    private var hunterManualStartedAtMs = 0L
+    private var hunterManualSawMarch = false
     private var hunterWatchRetried = false
     private var hunterWatchPending = false
     private var hunterWatchPendingSinceMs = 0L
@@ -1941,11 +1944,23 @@ class AutoClickService : AccessibilityService() {
                         return HunterModeManager.autoWatchFireDurationMs() + 250L
                     }
                 } else if (HunterAutoWatcher.isRallyStartPopup(bmp)) {
-                    // 내가 직접 집결을 열 때 뜨는 '집결 시작(5분/10분)' 창을 감지하면 자동 대기로 전환한다.
+                    // 내가 직접 집결을 열 때 뜨는 '집결 시작(5분/10분)' 창을 감지하면 이번 1회만 수동으로 두고 출정 후 자동 복귀한다.
                     vibrate(35)
-                    stopHunterWatch()
+                    hunterManualStartedAtMs = now
+                    hunterManualSawMarch = false
+                    hunterWatchState = HunterAutoWatcher.State.MANUAL_ONCE
+                    updateHunterFireLabel()
                     showToast(T.x.hunterWatchPausedForRally)
-                    return 0L
+                }
+            }
+            HunterAutoWatcher.State.MANUAL_ONCE -> {
+                if (marchVisible) {
+                    hunterManualSawMarch = true
+                } else if (hunterManualSawMarch || now - hunterManualStartedAtMs >= HunterAutoWatcher.MANUAL_ONCE_TIMEOUT_MS) {
+                    // 내 집결 출정이 끝나 창이 닫혔거나(또는 집결 시작을 취소한 뒤 시간이 지나면) 자동으로 감시 복귀한다.
+                    hunterManualSawMarch = false
+                    hunterWatchState = HunterAutoWatcher.State.WATCHING
+                    updateHunterFireLabel()
                 }
             }
             HunterAutoWatcher.State.COOLDOWN -> {
@@ -1987,6 +2002,7 @@ class AutoClickService : AccessibilityService() {
             targetView?.visibility = View.INVISIBLE
             hunterScreenshotErrors = 0
             hunterWatchRetried = false
+            hunterManualSawMarch = false
             hunterWatchState = HunterAutoWatcher.State.WATCHING
             updateHunterFireLabel()
             scheduleHunterWatch(50L)
@@ -1998,6 +2014,7 @@ class AutoClickService : AccessibilityService() {
         hunterWatchPending = false
         hunterWatchPendingSinceMs = 0L
         hunterWatchRetried = false
+        hunterManualSawMarch = false
         hunterScreenshotErrors = 0
         mainHandler.removeCallbacks(hunterWatchRunnable)
         targetView?.visibility = if (isTargetVisible) View.VISIBLE else View.GONE
@@ -2063,17 +2080,19 @@ class AutoClickService : AccessibilityService() {
         }, delayMs)
     }
 
-    /** 발사 버튼의 글자를 지금 상태에 맞춘다: 반자동이면 대기/감시중, 수동이면 다음에 나갈 부대 번호. */
+    /** 발사 버튼의 글자를 지금 상태에 맞춘다: 반자동이면 대기/감시중/수동, 수동이면 다음에 나갈 부대 번호. */
     private fun updateHunterFireLabel() {
         val v = hunterFireView as? android.widget.TextView ?: return
         hunterLabelReset?.let { mainHandler.removeCallbacks(it) }
         hunterLabelReset = null
         if (HunterModeManager.autoWatchEnabled) {
-            val active = hunterWatchState != HunterAutoWatcher.State.IDLE
-            v.text = if (active) T.x.hunterWatchActive else T.x.hunterWatchStandby
-            (v.background as? android.graphics.drawable.GradientDrawable)?.setColor(
-                Color.parseColor(if (active) hunterFireColor else hunterStandbyColor)
-            )
+            val (label, color) = when (hunterWatchState) {
+                HunterAutoWatcher.State.IDLE -> T.x.hunterWatchStandby to hunterStandbyColor
+                HunterAutoWatcher.State.MANUAL_ONCE -> T.x.hunterWatchManualOnce to hunterManualColor
+                HunterAutoWatcher.State.WATCHING, HunterAutoWatcher.State.COOLDOWN -> T.x.hunterWatchActive to hunterFireColor
+            }
+            v.text = label
+            (v.background as? android.graphics.drawable.GradientDrawable)?.setColor(Color.parseColor(color))
         } else {
             v.text = HunterTroops.fireLabel(HunterModeManager.nextTroop, HunterModeManager.troops.size)
             (v.background as? android.graphics.drawable.GradientDrawable)?.setColor(Color.parseColor(hunterFireColor))
