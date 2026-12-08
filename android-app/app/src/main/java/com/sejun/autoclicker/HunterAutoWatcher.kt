@@ -117,9 +117,11 @@ object HunterAutoWatcher {
         currentSamples: List<Int>,
         marchSamples: List<Int>,
         elapsedMs: Long,
-    ): Boolean {
+    ): Boolean = isCooldownDone(isMarchVisible(currentSamples, marchSamples), elapsedMs)
+
+    fun isCooldownDone(marchVisible: Boolean, elapsedMs: Long): Boolean {
         if (elapsedMs < COOLDOWN_MIN_MS) return false
-        return !isMarchVisible(currentSamples, marchSamples)
+        return !marchVisible
     }
 
     /**
@@ -132,10 +134,53 @@ object HunterAutoWatcher {
         elapsedMs: Long,
         alreadyRetried: Boolean,
         fireDurationMs: Long = 0L,
+    ): Boolean = shouldRetryMarch(
+        isMarchVisible(currentSamples, marchSamples),
+        elapsedMs,
+        alreadyRetried,
+        fireDurationMs,
+    )
+
+    fun shouldRetryMarch(
+        marchVisible: Boolean,
+        elapsedMs: Long,
+        alreadyRetried: Boolean,
+        fireDurationMs: Long = 0L,
     ): Boolean {
         val waitMs = maxOf(RETRY_MARCH_AFTER_MS, fireDurationMs + 350L)
         if (alreadyRetried || elapsedMs < waitMs) return false
-        return isMarchVisible(currentSamples, marchSamples)
+        return marchVisible
+    }
+
+    /**
+     * 저장된 색 샘플에 의존하지 않고, 출정 버튼 자리의 9개 점 중 6개 이상이
+     * 화이트아웃 서바이벌 고유의 선명한 하늘파란색([isBlueButtonPixel])인지 직접 판정한다.
+     * - 월드맵 하단 바(RGB 82,118,176)나 집결 목록 남색 배경(RGB 56,98,148)은 기준 미달로 차단된다.
+     * - 어느 화면에서 '헌터 위치 저장'을 눌렀더라도 색 오염으로 감지가 먹통이 되지 않는다.
+     */
+    fun isMarchButtonBlue(currentSamples: List<Int>): Boolean {
+        if (currentSamples.isEmpty()) return false
+        if (averageLuma(currentSamples) < MIN_LUMA) return false
+        val matched = currentSamples.count { isBlueButtonPixel(it) }
+        val required = if (currentSamples.size >= 9) 6 else ((currentSamples.size * 3 + 3) / 4).coerceAtLeast(1)
+        return matched >= required
+    }
+
+    /**
+     * 현재 화면이 실제 '출정' 창인지 판정한다.
+     * - [cx],[cy] 자리가 선명한 파란 출정 버튼(9점 중 6점 이상)이고
+     * - 같은 줄 왼쪽(화면 폭 25%, '일괄취소/균등배치' 자리)은 파란 버튼이 아닐 때만 출정 창으로 본다.
+     */
+    fun isMarchScreen(bitmap: Bitmap, cx: Int, cy: Int, density: Float = 1f): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 100 || h < 100) return false
+        val samples = sampleColors(bitmap, cx, cy, density = density, expectedCount = OFFSETS_DP.size)
+        if (!isMarchButtonBlue(samples)) return false
+        val leftX = (w * 0.25f).roundToInt().coerceIn(0, w - 1)
+        val leftY = cy.coerceIn(0, h - 1)
+        if (isBlueButtonPixel(bitmap.getPixel(leftX, leftY))) return false
+        return true
     }
 
     /**
@@ -179,9 +224,10 @@ object HunterAutoWatcher {
         return dimLuma <= 125.0 && (bodyLuma - dimLuma) >= 60.0
     }
 
+    /** 화이트아웃 서바이벌의 파란 '출정'·'집결 시작' 버튼 고유색(실측 RGB ≈ 79,165,252). 월드맵 하단 바(82,118,176)는 배제한다. */
     private fun isBlueButtonPixel(c: Int): Boolean {
         val r = red(c); val g = green(c); val b = blue(c)
-        return b >= 180 && g >= 115 && r <= 130 && (b - r) >= 75
+        return b >= 195 && g >= 130 && r <= 135 && (b - r) >= 95
     }
 
     private fun isLightPopupPixel(c: Int): Boolean {

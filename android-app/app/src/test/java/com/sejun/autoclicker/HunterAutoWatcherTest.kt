@@ -125,4 +125,19 @@ class HunterAutoWatcherTest {
             dimPixels = listOf(brightMap, brightMap, brightMap, brightMap),
         ))
     }
+
+    @Test fun `실측 출정 버튼 하늘파랑은 감지하고 월드맵 하단 바 및 집결 목록 남색은 차단한다`() {
+        val marchBlue = rgb(79, 165, 252)
+        val whiteText = rgb(255, 255, 255)
+        val worldMapBar = rgb(82, 118, 176)
+        val rallyListNavy = rgb(56, 98, 148)
+        // 출정 버튼: 가운데 글자 3점이 흰색이어도 나머지 6점이 하늘파랑이면 감지
+        assertTrue(HunterAutoWatcher.isMarchButtonBlue(
+            listOf(whiteText, whiteText, whiteText, marchBlue, marchBlue, marchBlue, marchBlue, marchBlue, marchBlue)
+        ))
+        // 월드맵 하단 '연맹/도시' 파란 바는 어두운 남색이라 오발사하지 않는다
+        assertFalse(HunterAutoWatcher.isMarchButtonBlue(List(9) { worldMapBar }))
+        // 집결 목록 하단 남색 배경(자동 참여 버튼 옆)에서도 오발사하지 않는다
+        assertFalse(HunterAutoWatcher.isMarchButtonBlue(List(9) { rallyListNavy }))
+    }
 }

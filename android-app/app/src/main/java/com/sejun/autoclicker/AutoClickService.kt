@@ -1855,6 +1855,7 @@ class AutoClickService : AccessibilityService() {
     private var hunterFiredAtMs = 0L
     private var hunterWatchRetried = false
     private var hunterWatchPending = false
+    private var hunterWatchPendingSinceMs = 0L
     private var hunterScreenshotErrors = 0
 
     private val hunterWatchRunnable = object : Runnable {
@@ -1865,11 +1866,13 @@ class AutoClickService : AccessibilityService() {
                 showToast(T.x.hunterWatchNeedR)
                 return
             }
-            if (hunterWatchPending) {
+            val nowMs = System.currentTimeMillis()
+            if (hunterWatchPending && nowMs - hunterWatchPendingSinceMs < 2500L) {
                 mainHandler.postDelayed(this, HunterAutoWatcher.WATCH_INTERVAL_MS)
                 return
             }
             hunterWatchPending = true
+            hunterWatchPendingSinceMs = nowMs
             takeScreenshot(
                 android.view.Display.DEFAULT_DISPLAY,
                 mainExecutor,
@@ -1919,20 +1922,17 @@ class AutoClickService : AccessibilityService() {
 
     /** 한 프레임을 검사하고 다음 스크린샷까지 기다릴 시간(ms)을 돌려준다. 0이면 감시 종료. */
     private fun onHunterWatchFrame(bmp: android.graphics.Bitmap): Long {
-        val savedMarch = HunterModeManager.marchSamples
-        if (savedMarch.isEmpty()) return HunterAutoWatcher.WATCH_INTERVAL_MS
-        val samples = HunterAutoWatcher.sampleColors(
+        val marchVisible = HunterAutoWatcher.isMarchScreen(
             bmp,
             HunterModeManager.dispatchX,
             HunterModeManager.dispatchY,
             density = resources.displayMetrics.density,
-            expectedCount = savedMarch.size,
         )
         val now = System.currentTimeMillis()
         when (hunterWatchState) {
             HunterAutoWatcher.State.IDLE -> return 0L
             HunterAutoWatcher.State.WATCHING -> {
-                if (HunterAutoWatcher.isMarchVisible(samples, savedMarch)) {
+                if (marchVisible) {
                     if (fireHunter(0, autoWatch = true)) {
                         hunterFiredAtMs = now
                         hunterWatchRetried = false
@@ -1951,10 +1951,10 @@ class AutoClickService : AccessibilityService() {
             HunterAutoWatcher.State.COOLDOWN -> {
                 val elapsed = now - hunterFiredAtMs
                 val fireDurationMs = HunterModeManager.autoWatchFireDurationMs()
-                if (HunterAutoWatcher.isCooldownDone(samples, savedMarch, elapsed)) {
+                if (HunterAutoWatcher.isCooldownDone(marchVisible, elapsed)) {
                     hunterWatchRetried = false
                     hunterWatchState = HunterAutoWatcher.State.WATCHING
-                } else if (HunterAutoWatcher.shouldRetryMarch(samples, savedMarch, elapsed, hunterWatchRetried, fireDurationMs)) {
+                } else if (HunterAutoWatcher.shouldRetryMarch(marchVisible, elapsed, hunterWatchRetried, fireDurationMs)) {
                     hunterWatchRetried = true
                     HunterModeManager.tapMarchOnly(
                         this,
@@ -1982,10 +1982,6 @@ class AutoClickService : AccessibilityService() {
                 showToast(T.x.hunterWatchNeedR)
                 return
             }
-            if (HunterModeManager.marchSamples.isEmpty()) {
-                showToast(T.x.hunterWatchNeedColor)
-                return
-            }
             vibrate(25)
             // 감시 중에는 과녁이 출정 버튼 픽셀을 가리지 않도록 잠시 숨긴다.
             targetView?.visibility = View.INVISIBLE
@@ -2000,6 +1996,7 @@ class AutoClickService : AccessibilityService() {
     private fun stopHunterWatch() {
         hunterWatchState = HunterAutoWatcher.State.IDLE
         hunterWatchPending = false
+        hunterWatchPendingSinceMs = 0L
         hunterWatchRetried = false
         hunterScreenshotErrors = 0
         mainHandler.removeCallbacks(hunterWatchRunnable)
