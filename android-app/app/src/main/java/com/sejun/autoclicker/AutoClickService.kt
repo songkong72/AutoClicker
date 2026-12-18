@@ -1158,6 +1158,10 @@ class AutoClickService : AccessibilityService() {
 
     fun hideSettingsDialog() {
         settingsDialogView?.let {
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(it.windowToken, 0)
+            } catch (_: Exception) { }
             if (it.isAttachedToWindow) {
                 try { windowManager?.removeView(it) } catch (e: Exception) { Log.e(TAG, "Error removing settings dialog", e) }
             }
@@ -1237,6 +1241,7 @@ class AutoClickService : AccessibilityService() {
         ).also { it.bind() }
 
         fun switchPopupTab(tabIndex: Int) {
+            giftTabBinder.hideKeyboard()
             panelTabClick.visibility = if (tabIndex == 0) View.VISIBLE else View.GONE
             panelTabRally.visibility = if (tabIndex == 1) View.VISIBLE else View.GONE
             panelTabGift.visibility = if (tabIndex == 2) View.VISIBLE else View.GONE

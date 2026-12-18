@@ -8,9 +8,12 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
+import android.text.method.ScrollingMovementMethod
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -82,6 +85,7 @@ internal class GiftCodeTabBinder(
             orientation = LinearLayout.VERTICAL
             background = box("#172135", 10, "#26344D")
             setPadding(px(10), px(8), px(10), px(8))
+            setOnClickListener { hideKeyboard() }
         }
         tvActiveTitle = label("● " + T.a.giftActiveLoading, 11.5f, "#34D399", bold = true)
         tvActiveCodes = label("", 12f, "#E2E8F0", bold = true).apply {
@@ -97,6 +101,7 @@ internal class GiftCodeTabBinder(
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener { hideKeyboard() }
         }
         header.addView(label(T.a.giftIdListTitle, 12.5f, "#CBD5E1", bold = true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         tvCount = label("", 12f, "#38BDF8", bold = true)
@@ -183,7 +188,9 @@ internal class GiftCodeTabBinder(
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        bulkPanel.addView(label(T.a.giftBulkGuide, 11.5f, "#94A3B8"), lp(top = 8))
+        bulkPanel.addView(label(T.a.giftBulkGuide, 11.5f, "#94A3B8").apply {
+            setOnClickListener { hideKeyboard() }
+        }, lp(top = 8))
         etBulk = EditText(context).apply {
             background = box("#0B1220", 10, "#334155")
             setTextColor(Color.WHITE)
@@ -192,12 +199,20 @@ internal class GiftCodeTabBinder(
             textSize = 12f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.TOP or Gravity.START
-            minLines = 5
-            maxLines = 6
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             isSingleLine = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            movementMethod = ScrollingMovementMethod.getInstance()
             setPadding(px(10), px(8), px(10), px(8))
+            setOnTouchListener { v, event ->
+                // 여러 줄 입력창 안에서 세로 스크롤할 때 바깥 창 드래그와 겹치지 않게 한다.
+                v.parent?.requestDisallowInterceptTouchEvent(event.action != MotionEvent.ACTION_UP && event.action != MotionEvent.ACTION_CANCEL)
+                false
+            }
         }
-        bulkPanel.addView(etBulk, lp(top = 6))
+        // 여러 줄을 붙여넣어도 입력창이 아래로 늘어나 버튼이 키보드에 가리지 않도록 높이를 고정하고 내부 스크롤한다.
+        bulkPanel.addView(etBulk, lp(ViewGroup.LayoutParams.MATCH_PARENT, px(96), top = 6))
         tvBulkErr = label("", 11.5f, "#F87171").apply { visibility = View.GONE }
         bulkPanel.addView(tvBulkErr, lp(top = 4))
 
@@ -205,12 +220,12 @@ internal class GiftCodeTabBinder(
         val btnPaste = label(T.a.giftPasteBtn, 12f, "#E2E8F0", bold = true).apply {
             gravity = Gravity.CENTER
             background = box("#1E293B", 9, "#334155")
-            setOnClickListener { pasteIntoBulk() }
+            setOnClickListener { hideKeyboard(); pasteIntoBulk() }
         }
         val btnApplyBulk = label(T.a.giftApplyBulkBtn, 12f, "#38BDF8", bold = true).apply {
             gravity = Gravity.CENTER
             background = box("#172135", 9, "#38BDF8")
-            setOnClickListener { applyBulk(switchToList = true) }
+            setOnClickListener { hideKeyboard(); applyBulk(switchToList = true) }
         }
         bulkActions.addView(btnPaste, LinearLayout.LayoutParams(0, px(36), 1f))
         bulkActions.addView(btnApplyBulk, LinearLayout.LayoutParams(0, px(36), 1f).apply { marginStart = px(6) })
@@ -223,6 +238,7 @@ internal class GiftCodeTabBinder(
             background = box("#10B981", 12)
             setOnClickListener {
                 vibrate(25)
+                hideKeyboard()
                 if (bulkMode && !applyBulk(switchToList = false)) return@setOnClickListener
                 onOpenWeb()
             }
@@ -290,7 +306,20 @@ internal class GiftCodeTabBinder(
         setPadding(px(8), 0, px(8), 0)
     }
 
+    /** 입력창 포커스를 해제하고 화면 아래 키보드를 내린다. */
+    fun hideKeyboard() {
+        try {
+            if (::etId.isInitialized) etId.clearFocus()
+            if (::etServer.isInitialized) etServer.clearFocus()
+            if (::etName.isInitialized) etName.clearFocus()
+            if (::etBulk.isInitialized) etBulk.clearFocus()
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(container.windowToken, 0)
+        } catch (_: Exception) { }
+    }
+
     private fun setBulkMode(bulk: Boolean) {
+        hideKeyboard()
         bulkMode = bulk
         singlePanel.visibility = if (bulk) View.GONE else View.VISIBLE
         bulkPanel.visibility = if (bulk) View.VISIBLE else View.GONE
@@ -338,12 +367,14 @@ internal class GiftCodeTabBinder(
         tvSingleErr.visibility = View.GONE
         etId.setText("")
         etName.setText("")
+        hideKeyboard()
         saveAccounts(next, lastServer = enteredServer)
     }
 
     /** 클립보드에서 '플레이어ID 서버 이름'(1줄·여러 줄)을 바로 읽어 기존 목록에 합친다. */
     private fun onQuickPaste() {
         vibrate(20)
+        hideKeyboard()
         val clip = readClipboard()
         if (clip.isEmpty()) {
             toast(T.a.giftClipboardEmpty)
