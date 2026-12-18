@@ -12,16 +12,18 @@ class HunterTimingTest {
         assertEquals(150L, t.gapMs)
     }
 
-    @Test fun `0점05초씩 맞추고 0초에서 1초 사이로 묶는다`() {
+    @Test fun `0점01초씩 맞추고 0초에서 1초 사이로 묶는다`() {
         assertEquals(0L, HunterTiming.clampReady(-50))
         assertEquals(1000L, HunterTiming.clampReady(1200))
-        assertEquals(100L, HunterTiming.clampReady(110))
+        assertEquals(110L, HunterTiming.clampReady(112))
+        assertEquals(60L, HunterTiming.clampGap(58))
         // 부대 → 출정은 앞 클릭과 겹치지 않게 0.05초보다 짧게 두지 않는다
         assertEquals(50L, HunterTiming.clampGap(0))
         assertEquals(1000L, HunterTiming.clampGap(1050))
     }
 
     @Test fun `화면 값은 초로`() {
+        assertEquals("0.01", HunterTiming.label(10))
         assertEquals("0.05", HunterTiming.label(50))
         assertEquals("0.15", HunterTiming.label(150))
         assertEquals("1", HunterTiming.label(1000))
